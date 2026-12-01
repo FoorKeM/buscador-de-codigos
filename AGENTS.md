@@ -265,6 +265,31 @@ cause of the affected users' missing files was not established.
 
 ---
 
+## Git and working alongside Claude Code
+
+The user alternates between Codex and Claude Code on this same project. **`origin/master` on GitHub is the single source of truth**: whatever is not pushed there does not exist for the other agent. Claude Code follows the same protocol (see `CLAUDE.md`).
+
+**When the user says "baja la última versión" (or starts a session):**
+1. `git status`. If there are uncommitted changes, stop and tell the user what they are. Never discard, stash-drop or overwrite them; they may be the other agent's unfinished work.
+2. `git fetch --all --tags --prune`
+3. `git switch master` and `git pull --ff-only`
+4. Report the last commit and `APP_VERSION` to the user.
+
+**When a task is finished:**
+1. Run the headless tests.
+2. Commit on `master` with a clear message saying what changed and why.
+3. `git push origin master` right away, so the other agent can pull it.
+4. If the push is rejected, run `git pull --rebase`. If that conflicts, stop and ask the user.
+
+**Rules:**
+- Never force-push `master` or rewrite its history.
+- A short branch is fine for an experiment, but merge it into `master` and push before handing the work back.
+- Old `codex/*` branches are historical; new work goes to `master`.
+- Tags, GitHub releases and deletions of branches, tags or releases still need explicit user confirmation.
+- `CLAUDE.md` is Claude Code's guide to the same codebase. When architecture changes, keep it and this file consistent.
+
+---
+
 ## Threading pattern
 
 Heavy I/O (Excel load, DB build) runs in `threading.Thread(daemon=True)`. Progress or completion is communicated back to the UI via `root.after(0, callback)` — never touch tkinter widgets from the worker thread directly.
