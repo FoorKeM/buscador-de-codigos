@@ -269,17 +269,30 @@ cause of the affected users' missing files was not established.
 
 The user alternates between Codex and Claude Code on this same project. **`origin/master` on GitHub is the single source of truth**: whatever is not pushed there does not exist for the other agent. Claude Code follows the same protocol (see `CLAUDE.md`).
 
+**`ESTADO_PROYECTO.md` (repo root) is the shared progress log.** It has three parts: «Ahora mismo» (published version, code version, work in progress, agreed next step), «Pendientes e ideas», and «Bitácora» (newest entry first). It is written in Spanish for the user.
+
 **When the user says "baja la última versión" (or starts a session):**
 1. `git status`. If there are uncommitted changes, stop and tell the user what they are. Never discard, stash-drop or overwrite them; they may be the other agent's unfinished work.
-2. `git fetch --all --tags --prune`
-3. `git switch master` and `git pull --ff-only`
-4. Report the last commit and `APP_VERSION` to the user.
+2. Save the current commit (`OLD=$(git rev-parse HEAD)`), then `git fetch --all --tags --prune`, `git switch master` and `git pull --ff-only`.
+3. Read `ESTADO_PROYECTO.md`, then `git log --format='%h %ad %an %s' --date=short $OLD..HEAD` and `git diff --stat $OLD..HEAD`.
+4. Give the user a short summary in Spanish:
+   - current version and last commit;
+   - what changed since the last sync, and which agent did it;
+   - what is in progress or pending;
+   - the agreed next step.
+
+   If a commit is missing from the Bitácora, say so and summarize it from the commit itself.
 
 **When a task is finished:**
 1. Run the headless tests.
-2. Commit on `master` with a clear message saying what changed and why.
-3. `git push origin master` right away, so the other agent can pull it.
-4. If the push is rejected, run `git pull --rebase`. If that conflicts, stop and ask the user.
+2. Update `ESTADO_PROYECTO.md`:
+   - add a Bitácora entry at the top: date · Codex · short commit, then what was done and why, the tests and their result, and what is pending;
+   - refresh «Ahora mismo»;
+   - add or remove items in «Pendientes e ideas».
+3. Commit the change and `ESTADO_PROYECTO.md` together on `master`, with a clear message saying what changed and why. In the Bitácora, write «(este commit)» as the hash.
+4. `git push origin master` right away, so the other agent can pull it.
+5. If the push is rejected, run `git pull --rebase`. If that conflicts, stop and ask the user.
+6. If the user stops mid-task, still commit and push the work in progress, with «En curso» in «Ahora mismo» describing exactly where it stopped. If the code is not in a working state, ask the user before pushing it.
 
 **Rules:**
 - Never force-push `master` or rewrite its history.
