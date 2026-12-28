@@ -8,17 +8,16 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 
 ## Ahora mismo
 
-- **Versión publicada:** v177 (release en GitHub del 2026-12-28). Es la que reciben los equipos mediante el lanzador.
-- **Versión en el código (`APP_VERSION`):** v178, compilada en el PC del usuario (`dist/BuscadorCodigos-v178`) y **sin publicar**
+- **Versión publicada:** v178 (release en GitHub del 2026-12-28). Es la que reciben los equipos mediante el lanzador.
+- **Versión en el código (`APP_VERSION`):** v178, igual a la publicada.
 - **En curso:** nada.
-- **Próximo paso:** la v178 está probada por el usuario y lista; falta su autorización para publicarla (`python -m tools.publish_v178_release publish`). No cambiar `buscador/` antes.
+- **Próximo paso:** elegir con el usuario una tarea de «Pendientes e ideas».
 
 ## Pendientes e ideas
 
 Se agregan aquí y se quitan cuando estén hechos o descartados.
 
 - [ ] Las credenciales de Defontana se guardan en texto plano (`credenciales_auto.json`). Posible mejora.
-- [ ] Publicar la v178 con el ejecutable probado (`docs/compilacion-v178.md`). Falta crear `tools/publish_v178_release.py` y las notas.
 - [ ] Quedan en el PC unos 60 `.spec`, compilaciones viejas en `dist/` y scripts de ventas que no están en Git. Borrarlos requiere confirmación del usuario.
 - [ ] Las descargas antiguas ocupan unos 628 MB en `%LOCALAPPDATA%\BuscadorCodigos\auto_downloads`, y `.cache` guarda bases de versiones anteriores. Decidir si el programa debe conservar solo las últimas.
 - [ ] En cambios de precios, si hay un filtro activo se exportan solo las filas visibles (siempre fue así). Confirmar con el usuario si es lo que quiere.
@@ -43,6 +42,10 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 ```
 
 ### 2026-12-28 · Claude · (este commit)
+- Se publicó la v178 con autorización del usuario (etiqueta `v178` en `8f0296d`). Es el mismo EXE que probó. El ZIP y el lanzador descargados de GitHub coinciden con los validados y el lanzador detecta la v178.
+- Se quitaron el `.spec` y los scripts de publicación de la v177, que siguen en el historial.
+
+### 2026-12-28 · Claude · 8f0296d
 - El usuario probó la v178 con la cuenta real («funciona perfecto»): las cuatro fuentes en 52 s, todas al primer intento. Precios abrió por su dirección, sin usar el menú. Antes, artículos, packs y precios tardaban unos 88 s, y proveedores 95 s por separado.
 - Se prepararon las notas y `tools/publish_v178_release.py`. Sin cambios en el programa: el EXE probado es el que se publicará.
 
