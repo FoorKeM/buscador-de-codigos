@@ -884,13 +884,18 @@ async def _auto_download_provider_categories(erp_page, staging, progress):
     erp_page.on("requestfailed", _auto_log_provider_navigation_failure)
     try:
         await erp_page.set_viewport_size({"width": 1920, "height": 960})
-        export = await _auto_reach_category_export(erp_page, step)
-        step("Pulsar Categorías y esperar el archivo")
-        try:
-            async with erp_page.expect_download(timeout=90000) as download_info:
-                await export.click(timeout=15000)
-        finally:
-            await export.dispose()
+        for attempt in range(2):
+            export = await _auto_reach_category_export(erp_page, step)
+            step("Pulsar Categorías y esperar el archivo")
+            try:
+                async with erp_page.expect_download(timeout=90000) as download_info:
+                    await export.click(timeout=15000)
+                break
+            except Exception:
+                if attempt or _auto_erp_route(erp_page) not in _ERP_HOME_ROUTES:
+                    raise  # Solo se repite si el ERP cerró la pantalla antes del clic.
+            finally:
+                await export.dispose()
         download = await download_info.value
         step("Guardar el archivo descargado")
         target = Path(staging) / "categorias.xlsx"
@@ -912,7 +917,9 @@ async def _auto_reach_category_export(erp_page, step):
     """Prueba cada entrada a Artículos hasta dar con la descarga de Categorías."""
     tried, failure, reloaded = [], None, False
     while True:
-        routes = [*await _auto_menu_article_routes(erp_page), *config.ERP_ARTICULOS_RUTAS]
+        known = config.ERP_ARTICULOS_RUTAS
+        routes = [*(route for route in known if not route.endswith("Beta")),
+                  *await _auto_menu_article_routes(erp_page), *known]
         route = next((route for route in routes if route not in tried), None)
         if route is None:
             break
@@ -922,7 +929,7 @@ async def _auto_reach_category_export(erp_page, step):
             step(f"Abrir ERP Digital → {place}")
             await _auto_open_article_master(erp_page, route)
             step("Esperar el botón Categorías junto a Limpiar en Resultados")
-            return await _auto_find_category_export(erp_page)
+            return await _auto_find_category_export(erp_page, route)
         except ArticleRouteMissing:
             _auto_log(f"Categorías ERP: el menú de este usuario no incluye {place}")
         except Exception as exc:
@@ -959,27 +966,18 @@ def _auto_log_provider_navigation_failure(request):
         _auto_log(f"Categorías ERP: no se pudo navegar a {host} ({failure})")
 
 
-async def _auto_open_article_master(page, route=config.ERP_ARTICULOS_RUTAS[0]):
-    def at_article_master(url):
-        current = urlsplit(url)
-        return current.hostname == "erp.defontana.com" and current.fragment.split("?", 1)[0] == route
+async def _auto_open_article_master(page, route):
+    """Abre la pantalla por su dirección: el enlace del menú suele estar tapado y demora 4 s más."""
+    if _auto_erp_route(page) != route:
+        await page.goto(f"https://erp.defontana.com/#{route}", wait_until="domcontentloaded", timeout=30000)
 
-    if at_article_master(page.url):
-        return
-    article_link = page.locator(f'a[href$="#{route}"]:visible').first
-    try:
-        if route == config.ERP_ARTICULOS_RUTAS[0] and not await article_link.is_visible():
-            inventory = page.get_by_text("Inventario", exact=True).filter(visible=True).first
-            if await inventory.is_visible():
-                await inventory.click(timeout=4000)
-                await article_link.wait_for(state="visible", timeout=5000)
-        if await article_link.is_visible():
-            await article_link.click(timeout=4000)
-            await page.wait_for_url(at_article_master, timeout=6000)
-            return
-    except Exception:
-        pass  # El enlace puede ocultarse mientras se actualiza el menú lateral.
-    await page.goto(f"https://erp.defontana.com/#{route}", wait_until="domcontentloaded", timeout=30000)
+
+_ERP_HOME_ROUTES = {"", "/", "/Home", "/dashboard"}
+
+
+def _auto_erp_route(page):
+    location = urlsplit(page.url)
+    return location.fragment.split("?", 1)[0] if location.hostname == "erp.defontana.com" else None
 
 
 _CATEGORY_EXPORT_CONTROL = r"""
@@ -1023,7 +1021,7 @@ _CATEGORY_EXPORT_CONTROL = r"""
 """
 
 
-async def _auto_find_category_export(erp_page):
+async def _auto_find_category_export(erp_page, route):
     """El Maestro de Artículos vive dentro del iframe main del ERP."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + 30
@@ -1031,8 +1029,14 @@ async def _auto_find_category_export(erp_page):
     while loop.time() < deadline:
         if erp_page.is_closed():
             raise AutoDownloadError("Se cerró el navegador antes de abrir la descarga de Categorías.")
-        if urlsplit(erp_page.url).fragment in {"/PaginaNoEncontrada", "/PaginaSinAcceso"}:
+        current = _auto_erp_route(erp_page)
+        if current in {"/PaginaNoEncontrada", "/PaginaSinAcceso"}:
             raise ArticleRouteMissing("El ERP no muestra esta pantalla a tu usuario.")
+        if current in _ERP_HOME_ROUTES:
+            # Al terminar de arrancar, el ERP vuelve solo a su inicio y descarta la pantalla pedida.
+            await _auto_open_article_master(erp_page, route)
+            await _auto_pause(0.5)
+            continue
         for frame in sorted(erp_page.frames, key=lambda frame: frame.name != "main"):
             try:
                 result = await frame.evaluate_handle(_CATEGORY_EXPORT_CONTROL)

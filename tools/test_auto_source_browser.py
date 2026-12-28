@@ -17,19 +17,20 @@ import pandas as pd
 from buscador import config, defontana
 
 
-async def check_article_menu(browser, categories, offered, menu_link):
+async def check_article_menu(browser, categories, offered, menu_link, home_after=1500):
     """El ERP real manda a PaginaNoEncontrada las pantallas que no están en el menú del usuario."""
     link = f'<a href="#{offered}">Artículos</a>' if menu_link else ""
     shell = """<nav><span>Inventario</span>%s</nav><div id="view"></div><script>
         const show = () => {
             const route = location.hash.slice(1);
-            if (route !== "/dashboard" && route !== "/PaginaNoEncontrada" && route !== %s) {
+            if (!["/dashboard", "/Home", "/PaginaNoEncontrada"].includes(route) && route !== %s) {
                 location.hash = "/PaginaNoEncontrada"; return;
             }
             document.querySelector("#view").innerHTML = route === %s
                 ? '<iframe name="main" src="/supplier-frame" style="width:100%%;height:600px"></iframe>' : "";
         };
-        addEventListener("hashchange", show); show();</script>""" % (link, json.dumps(offered), json.dumps(offered))
+        addEventListener("hashchange", show); show();
+        setTimeout(() => { location.hash = "/Home"; }, %d);</script>""" % (link, json.dumps(offered), json.dumps(offered), home_after)
 
     async def respond(route):
         if urlsplit(route.request.url).path == "/":
@@ -51,7 +52,8 @@ async def check_article_menu(browser, categories, offered, menu_link):
                 assert asyncio.get_running_loop().time() - started < 15, "Tardó demasiado en avisar"
             else:
                 assert offered and result == {7: "Proveedor de prueba"}, result
-                assert page.url.endswith(offered), page.url
+                assert page.url.endswith((offered, "/Home")), page.url
+                assert asyncio.get_running_loop().time() - started < 15, "Tardó demasiado"
         print(f"Proveedores: menú con {offered or 'ninguna entrada a Artículos'}: OK")
     finally:
         await context.close()
@@ -144,6 +146,9 @@ async def main():
                                        ("/Compras/OrdenCompra/Articulos", False),
                                        ("/Inventario/Maestros/NuevosArticulos", True), (None, False)):
                 await check_article_menu(browser, categories, offered, menu_link)
+            # El ERP vuelve a su inicio en distintos momentos, también justo antes del clic.
+            for home_after in (100, 300, 500, 700, 900):
+                await check_article_menu(browser, categories, config.ERP_ARTICULOS_RUTAS[0], False, home_after)
         finally:
             await browser.close()
 

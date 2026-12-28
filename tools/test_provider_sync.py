@@ -253,8 +253,11 @@ class ProviderSyncTests(unittest.TestCase):
         erp = mock.Mock(url=config.ERP_DASHBOARD_URL, goto=mock.AsyncMock(), set_viewport_size=mock.AsyncMock(),
                         frames=[outer, inventory])
         erp.is_closed.return_value = False
-        erp.locator.return_value.first.is_visible = mock.AsyncMock(return_value=False)
-        erp.get_by_text.return_value.filter.return_value.first.is_visible = mock.AsyncMock(return_value=False)
+
+        async def goto(url, **_):
+            erp.url = url
+
+        erp.goto.side_effect = goto
 
         @asynccontextmanager
         async def expect_download(**_):
@@ -295,26 +298,31 @@ class ProviderSyncTests(unittest.TestCase):
         inventory.evaluate_handle.assert_awaited_with(defontana._CATEGORY_EXPORT_CONTROL)
         outer.evaluate_handle.assert_not_called()
 
-    def test_maestro_de_articulos_prioriza_el_enlace_del_menu(self):
-        erp = mock.Mock(url=config.ERP_DASHBOARD_URL, wait_for_url=mock.AsyncMock(), goto=mock.AsyncMock())
-        link = erp.locator.return_value.first
-        link.is_visible = mock.AsyncMock(side_effect=[False, True])
-        link.click = mock.AsyncMock()
-        link.wait_for = mock.AsyncMock()
-        inventory = erp.get_by_text.return_value.filter.return_value.first
-        inventory.is_visible = mock.AsyncMock(return_value=True)
-        inventory.click = mock.AsyncMock()
+    def test_vuelve_a_abrir_articulos_si_el_erp_regresa_a_su_inicio(self):
+        route = config.ERP_ARTICULOS_RUTAS[0]
+        self.assertEqual(route, "/Compras/OrdenCompra/Articulos")
+        erp = mock.Mock(url=config.ERP_DASHBOARD_URL)
+        erp.is_closed.return_value = False
+        landings = iter(["https://erp.defontana.com/#/Home", config.ERP_ARTICULOS_URL])
 
-        asyncio.run(defontana._auto_open_article_master(erp))
+        async def goto(_url, **_):
+            erp.url = next(landings)
 
-        erp.get_by_text.assert_called_once_with("Inventario", exact=True)
-        inventory.click.assert_awaited_once()
-        link.wait_for.assert_awaited_once_with(state="visible", timeout=5000)
-        link.click.assert_awaited_once()
-        route = erp.wait_for_url.await_args.args[0]
-        self.assertTrue(route(config.ERP_ARTICULOS_URL))
-        self.assertFalse(route(config.ERP_DASHBOARD_URL))
-        erp.goto.assert_not_awaited()
+        erp.goto = mock.AsyncMock(side_effect=goto)
+        export = mock.Mock()
+        export.as_element.return_value = export
+        inspection = mock.Mock(get_property=mock.AsyncMock(return_value=export), dispose=mock.AsyncMock())
+        frame = mock.Mock(evaluate_handle=mock.AsyncMock(return_value=inspection))
+        frame.name = "main"
+        erp.frames = [frame]
+
+        async def run():
+            await defontana._auto_open_article_master(erp, route)
+            return await defontana._auto_find_category_export(erp, route)
+
+        with mock.patch.object(defontana, "_auto_pause", mock.AsyncMock()):
+            self.assertIs(asyncio.run(run()), export)
+        self.assertEqual(erp.goto.await_count, 2)
 
     def test_reintenta_abrir_el_maestro_una_vez_antes_de_descargar(self):
         export = mock.Mock(click=mock.AsyncMock(), dispose=mock.AsyncMock())

@@ -113,7 +113,7 @@ RootApp (tk.Tk)
 - An unconfirmed result after «Confirmar», or an account-verification screen, stops retries without clearing the saved password. Only an explicit rejection raises `TivendoLoginError`; the name is historical.
 - Reuse already-open pages and sessions. Register download listeners before clicking Exportar. Clean up listeners and tasks on success, error and cancellation.
 - Never replace existing data with an invalid downloaded workbook.
-- The ERP redirects to `/PaginaNoEncontrada` any screen missing from the menu of that user. Suppliers therefore try every route in `ERP_ARTICULOS_RUTAS` plus the «Artículos» links of the menu.
+- The ERP redirects to `/PaginaNoEncontrada` any screen missing from the menu of that user. Suppliers therefore try every route in `ERP_ARTICULOS_RUTAS` plus the «Artículos» links of the menu. It also goes back to `#/Home` by itself shortly after starting, discarding the screen just opened: detect it and open the screen again.
 
 ---
 
@@ -142,7 +142,7 @@ It takes about 40 s; run several modules in parallel processes to finish sooner.
 ## Build and release
 
 - Each version has a `BuscadorCodigos-vNNN.spec`; only the current one is kept (older ones are in the Git history). It is a PyInstaller **onedir** build (exe + `_internal/`), zipped for the GitHub release. `BuscadorCodigosLauncher.spec` builds the launcher.
-- v176 and v177 build from `build/venv-v176` with hashes pinned in `requirements-build-v176.lock`; see `docs/compilacion-v176.md` and `docs/compilacion-v177.md`.
+- v176 and later build from `build/venv-v176` with hashes pinned in `requirements-build-v176.lock`; see `docs/compilacion-v176.md` and `docs/compilacion-v177.md`.
 - `tools/prepare_vNNN_release.py` and `tools/publish_vNNN_release.py` are per-release scripts. Since v177, the prepare script compares the packaged code with `buscador_codigos.py` and every module of `buscador/`; copy that one for new versions.
 - `--check-installation <new.json>` verifies the packaged imports and an Excel round trip without UI, network or credentials.
 - Before publishing:

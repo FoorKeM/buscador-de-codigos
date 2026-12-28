@@ -9,16 +9,17 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 ## Ahora mismo
 
 - **Versión publicada:** v177 (release en GitHub del 2026-12-28). Es la que reciben los equipos mediante el lanzador.
-- **Versión en el código (`APP_VERSION`):** v177
+- **Versión en el código (`APP_VERSION`):** v178, compilada en el PC del usuario (`dist/BuscadorCodigos-v178`) y **sin publicar**
 - **En curso:** nada.
-- **Próximo paso:** el usuario elegirá la siguiente mejora de «Pendientes e ideas».
+- **Próximo paso:** que el usuario pruebe «Actualizar» en Proveedores con la v178 y autorice publicarla. No cambiar `buscador/` antes: el ejecutable debe coincidir con la fuente.
 
 ## Pendientes e ideas
 
 Se agregan aquí y se quitan cuando estén hechos o descartados.
 
 - [ ] Las credenciales de Defontana se guardan en texto plano (`credenciales_auto.json`). Posible mejora.
-- [ ] Acelerar Proveedores. Tardó 86 s porque espera dos veces 30 s en `Ventas/ClientesyProductos/ArticulosBeta`, que no tiene el botón Categorías. Probar primero `Compras/OrdenCompra/Articulos` y dejar las Beta al final.
+- [ ] Publicar la v178 con el ejecutable probado (`docs/compilacion-v178.md`). Falta crear `tools/publish_v178_release.py` y las notas.
+- [ ] Acelerar Precios: pierde unos 30 s en casi cada actualización por la misma causa que Proveedores. El ERP vuelve solo a `#/Home` después de arrancar (en el registro: «Reabrir Lista de Precios · Pantalla …/#/Home»).
 - [ ] Quedan en el PC unos 60 `.spec`, compilaciones viejas en `dist/` y scripts de ventas que no están en Git. Borrarlos requiere confirmación del usuario.
 - [ ] Las descargas antiguas ocupan unos 628 MB en `%LOCALAPPDATA%\BuscadorCodigos\auto_downloads`, y `.cache` guarda bases de versiones anteriores. Decidir si el programa debe conservar solo las últimas.
 - [ ] En cambios de precios, si hay un filtro activo se exportan solo las filas visibles (siempre fue así). Confirmar con el usuario si es lo que quiere.
@@ -42,7 +43,15 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 - Pendiente / siguiente paso
 ```
 
-### 2026-12-28 · Claude · (este commit) — Release v177
+### 2026-12-28 · Claude · (este commit)
+- Proveedores más rápido. De los 86 s, casi todo eran esperas:
+  - 30 s porque el ERP, al terminar de arrancar, vuelve solo a `#/Home` y descarta la pantalla pedida: ahora se detecta y se vuelve a abrir;
+  - 30 s en la Beta de Ventas, que no tiene el botón Categorías: ahora se prueba primero Compras y las Beta quedan al final;
+  - unos 4 s por pantalla en un clic del menú que quedaba tapado: ahora se abre por su dirección.
+- Pruebas: 147 correctas, 14 escenarios del navegador aislado y 29 regresos al inicio en distintos momentos (máximo 5,8 s).
+- Se compiló la v178 local. Pendiente: medirla con la cuenta real.
+
+### 2026-12-28 · Claude · 7e9acde — Release v177
 - El usuario autorizó publicar la v177. Se publicó el mismo ejecutable que probó (`02e37323…`), con la etiqueta `v177` en `6f31951`.
 - El borrador se descargó de GitHub y coincidió con el paquete validado antes de publicarlo. El lanzador detecta la v177.
 - Se quitaron de Git el `.spec` y los scripts de publicación de la v176; siguen en el historial.
