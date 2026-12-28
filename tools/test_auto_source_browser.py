@@ -2,10 +2,12 @@
 
 Ejecutar con Playwright instalado: python -m tools.test_auto_source_browser
 """
+import json
 import asyncio
 import io
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 from unittest import mock
 
 from playwright.async_api import async_playwright
@@ -13,6 +15,46 @@ from playwright.async_api import async_playwright
 import pandas as pd
 
 from buscador import config, defontana
+
+
+async def check_article_menu(browser, categories, offered, menu_link):
+    """El ERP real manda a PaginaNoEncontrada las pantallas que no están en el menú del usuario."""
+    link = f'<a href="#{offered}">Artículos</a>' if menu_link else ""
+    shell = """<nav><span>Inventario</span>%s</nav><div id="view"></div><script>
+        const show = () => {
+            const route = location.hash.slice(1);
+            if (route !== "/dashboard" && route !== "/PaginaNoEncontrada" && route !== %s) {
+                location.hash = "/PaginaNoEncontrada"; return;
+            }
+            document.querySelector("#view").innerHTML = route === %s
+                ? '<iframe name="main" src="/supplier-frame" style="width:100%%;height:600px"></iframe>' : "";
+        };
+        addEventListener("hashchange", show); show();</script>""" % (link, json.dumps(offered), json.dumps(offered))
+
+    async def respond(route):
+        if urlsplit(route.request.url).path == "/":
+            await route.fulfill(content_type="text/html; charset=utf-8", body=shell)
+        else:
+            await categories(route)
+
+    context = await browser.new_context(accept_downloads=True, service_workers="block")
+    try:
+        await context.route("**/*", respond)
+        page = await context.new_page()
+        await page.goto(config.ERP_DASHBOARD_URL)
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(defontana, "_auto_log"):
+            started = asyncio.get_running_loop().time()
+            try:
+                result = await defontana._auto_download_provider_categories(page, Path(directory), lambda _: None)
+            except defontana.AutoDownloadError as error:
+                assert offered is None and "no tiene la pantalla Artículos" in str(error), error
+                assert asyncio.get_running_loop().time() - started < 15, "Tardó demasiado en avisar"
+            else:
+                assert offered and result == {7: "Proveedor de prueba"}, result
+                assert page.url.endswith(offered), page.url
+        print(f"Proveedores: menú con {offered or 'ninguna entrada a Artículos'}: OK")
+    finally:
+        await context.close()
 
 
 async def main():
@@ -98,6 +140,10 @@ async def main():
             assert result == {7: "Proveedor de prueba"}, result
             await context.close()
             print("Proveedores: Categorías en iframe junto a Limpiar, Excel validado: OK")
+            for offered, menu_link in (("/Inventario/Inventario/ArticulosBeta", False),
+                                       ("/Compras/OrdenCompra/Articulos", False),
+                                       ("/Inventario/Maestros/NuevosArticulos", True), (None, False)):
+                await check_article_menu(browser, categories, offered, menu_link)
         finally:
             await browser.close()
 

@@ -10,7 +10,11 @@ MIN_WINDOW_SIZE = (960, 620)
 
 # ---- Defontana ----
 DEFONTANA_LOGIN_URL = "https://portal.defontana.com/login"
-ERP_ARTICULOS_URL = "https://erp.defontana.com/#/Inventario/Inventario/Articulos"
+# Entradas del ERP al Maestro de Artículos. Cada usuario recibe solo algunas en su menú.
+ERP_ARTICULOS_RUTAS = tuple(f"/{section}/{screen}"
+                            for section in ("Inventario/Inventario", "Ventas/ClientesyProductos", "Compras/OrdenCompra")
+                            for screen in ("Articulos", "ArticulosBeta"))
+ERP_ARTICULOS_URL = "https://erp.defontana.com/#" + ERP_ARTICULOS_RUTAS[0]
 ERP_DASHBOARD_URL = "https://erp.defontana.com/#/dashboard"
 DEFAULT_TIVENDO_USUARIO = "sistemamercadohouse@gmail.com"
 AUTO_SYNC_SUCURSALES = {

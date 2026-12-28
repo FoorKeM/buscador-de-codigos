@@ -9,9 +9,9 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 ## Ahora mismo
 
 - **Versión publicada:** v176 (release en GitHub del 2026-11-20). Es la que reciben los equipos mediante el lanzador.
-- **Versión en el código (`APP_VERSION`):** v177, compilada en el PC del usuario (`dist/BuscadorCodigos-v177`) y **sin publicar**
+- **Versión en el código (`APP_VERSION`):** v177, compilada en el PC del usuario (`dist/v177-correccion/BuscadorCodigos-v177`) y **sin publicar**
 - **En curso:** nada.
-- **Próximo paso:** que el usuario pruebe la v177, incluida «Actualizar todos los datos», y autorice publicarla.
+- **Próximo paso:** que el usuario pruebe «Actualizar» en Proveedores con la v177 corregida. Si falla, leer `diagnosticos_auto/carga_automatica.log`: ahora anota qué entradas a Artículos rechaza el ERP y los botones de la pantalla.
 
 ## Pendientes e ideas
 
@@ -44,6 +44,12 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 ```
 
 ### 2026-12-28 · Claude · (este commit)
+- Proveedores fallaba en la v176 y la v177. El ERP manda a `PaginaNoEncontrada` toda pantalla que no viene en el menú del usuario, y el menú ya no trae `Inventario/Inventario/Articulos`. La ruta sigue existiendo en el ERP, junto a una nueva, `ArticulosBeta`. Funcionó por última vez el 12-11-2026.
+- Ahora el programa prueba el enlace «Artículos» del menú y las entradas de Inventario, Ventas y Compras, normales y Beta. Detecta el rechazo de inmediato en vez de esperar 30 s, y si no hay ninguna avisa que falta el permiso.
+- Pruebas: 147 correctas y navegador aislado con cuatro menús simulados. **No está confirmado con la cuenta real**: no se sabe qué entrada tiene ahora el usuario ni si la pantalla Beta conserva el botón Categorías.
+- Se recompiló la v177 local.
+
+### 2026-12-28 · Claude · 3947cc2
 - Se compiló la v177 local con el entorno verificado de la v176. No se publicó ni se creó etiqueta.
 - `tools/prepare_v177_release.py` compara el ejecutable con todos los módulos de `buscador/`.
 - Pruebas: arranque real con datos temporales, comprobación de instalación, análisis de Defender sin detecciones y paquete probado con los lanzadores 1.0 y 1.1. Detalle en `docs/compilacion-v177.md`.

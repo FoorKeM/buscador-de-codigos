@@ -14,7 +14,7 @@ from PyInstaller.archive.readers import CArchiveReader
 
 ROOT = Path(__file__).resolve().parents[1]
 TAG = "v177"
-EXE_SHA = "1c536ef6804361a9df211359c1932ae1a9b817bc5480a889be3cb866ff698b38"
+EXE_SHA = "02e37323a1fb11621af7498dd1d1c38f60dd5beb9eb76d201c2f20d5b45a839c"
 
 
 def digest(path):
@@ -88,7 +88,7 @@ def verify_launchers(package, manifest):
 
 
 def main():
-    folder = ROOT / "dist" / f"BuscadorCodigos-{TAG}"
+    folder = ROOT / "dist" / "v177-correccion" / f"BuscadorCodigos-{TAG}"
     package = folder.with_suffix(".zip")
     exe = folder / f"BuscadorCodigos-{TAG}.exe"
     verify_executable(exe)
