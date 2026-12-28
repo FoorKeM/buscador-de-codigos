@@ -11,13 +11,14 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 - **Versión publicada:** v176 (release en GitHub del 2026-11-20). Es la que reciben los equipos mediante el lanzador.
 - **Versión en el código (`APP_VERSION`):** v177, compilada en el PC del usuario (`dist/v177-correccion/BuscadorCodigos-v177`) y **sin publicar**
 - **En curso:** nada.
-- **Próximo paso:** que el usuario pruebe «Actualizar» en Proveedores con la v177 corregida. Si falla, leer `diagnosticos_auto/carga_automatica.log`: ahora anota qué entradas a Artículos rechaza el ERP y los botones de la pantalla.
+- **Próximo paso:** que el usuario autorice publicar la v177 (`02e37323…`), ya probada por él en Proveedores. No cambiar `buscador/` antes: el ejecutable debe coincidir con la fuente.
 
 ## Pendientes e ideas
 
 Se agregan aquí y se quitan cuando estén hechos o descartados.
 
 - [ ] Las credenciales de Defontana se guardan en texto plano (`credenciales_auto.json`). Posible mejora.
+- [ ] Después de la v177: acelerar Proveedores. Tardó 86 s porque espera dos veces 30 s en `Ventas/ClientesyProductos/ArticulosBeta`, que no tiene el botón Categorías. Probar primero `Compras/OrdenCompra/Articulos` y dejar las Beta al final.
 - [ ] Publicar la v177 con el mismo ejecutable probado (`docs/compilacion-v177.md`). Falta crear `tools/publish_v177_release.py` y las notas de la versión.
 - [ ] Quedan en el PC unos 60 `.spec`, compilaciones viejas en `dist/` y scripts de ventas que no están en Git. Borrarlos requiere confirmación del usuario.
 - [ ] Las descargas antiguas ocupan unos 628 MB en `%LOCALAPPDATA%\BuscadorCodigos\auto_downloads`, y `.cache` guarda bases de versiones anteriores. Decidir si el programa debe conservar solo las últimas.
@@ -44,6 +45,10 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 ```
 
 ### 2026-12-28 · Claude · (este commit)
+- El usuario confirmó que Proveedores funciona con la v177 corregida. Se guardaron 195 proveedores desde `Compras/OrdenCompra/Articulos`; `Inventario/Inventario/Articulos` ya no está en su menú.
+- Defender no registra detecciones después del uso real. Solo se cambió documentación.
+
+### 2026-12-28 · Claude · aa1d192
 - Proveedores fallaba en la v176 y la v177. El ERP manda a `PaginaNoEncontrada` toda pantalla que no viene en el menú del usuario, y el menú ya no trae `Inventario/Inventario/Articulos`. La ruta sigue existiendo en el ERP, junto a una nueva, `ArticulosBeta`. Funcionó por última vez el 12-11-2026.
 - Ahora el programa prueba el enlace «Artículos» del menú y las entradas de Inventario, Ventas y Compras, normales y Beta. Detecta el rechazo de inmediato en vez de esperar 30 s, y si no hay ninguna avisa que falta el permiso.
 - Pruebas: 147 correctas y navegador aislado con cuatro menús simulados. **No está confirmado con la cuenta real**: no se sabe qué entrada tiene ahora el usuario ni si la pantalla Beta conserva el botón Categorías.

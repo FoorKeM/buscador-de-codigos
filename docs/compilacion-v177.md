@@ -16,7 +16,7 @@ $env:PYTHONHASHSEED = '0'
 - La primera compilación (`1c536ef6…`, reemplazada) abrió su ventana en 1,7 s con una carpeta de datos temporal, y cerró bien.
 - Análisis personalizado de Defender sobre la carpeta: ninguna detección. Tampoco hay registros de v177 después de ejecutarlo. Esto no garantiza el comportamiento posterior de Defender.
 - ZIP comprobado con los lanzadores 1.0 y 1.1, con una v176 instalada y sin instalación previa.
-- Descarga real de Proveedores: pendiente con esta compilación. Con la primera falló porque el menú del ERP ya no ofrecía Inventario → Artículos.
+- El usuario probó Proveedores con su cuenta en esta compilación y funcionó (195 proveedores). Con la primera había fallado porque el menú del ERP ya no ofrecía Inventario → Artículos.
 
 El paquete tiene 1.760 archivos; el de v176 tenía 1.804. La diferencia son 44 bibliotecas de Windows (`ucrtbase.dll` y `api-ms-win-*.dll`) que la v176 tomó por casualidad del entorno de Codex y que Windows 10 y 11 ya incluyen.
 
