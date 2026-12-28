@@ -11,7 +11,7 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 - **Versión publicada:** v177 (release en GitHub del 2026-12-28). Es la que reciben los equipos mediante el lanzador.
 - **Versión en el código (`APP_VERSION`):** v178, compilada en el PC del usuario (`dist/BuscadorCodigos-v178`) y **sin publicar**
 - **En curso:** nada.
-- **Próximo paso:** que el usuario pruebe «Actualizar» en Proveedores con la v178 y autorice publicarla. No cambiar `buscador/` antes: el ejecutable debe coincidir con la fuente.
+- **Próximo paso:** que el usuario pruebe «Actualizar todos los datos» con la v178 y autorice publicarla. No cambiar `buscador/` antes: el ejecutable debe coincidir con la fuente.
 
 ## Pendientes e ideas
 
@@ -19,7 +19,6 @@ Se agregan aquí y se quitan cuando estén hechos o descartados.
 
 - [ ] Las credenciales de Defontana se guardan en texto plano (`credenciales_auto.json`). Posible mejora.
 - [ ] Publicar la v178 con el ejecutable probado (`docs/compilacion-v178.md`). Falta crear `tools/publish_v178_release.py` y las notas.
-- [ ] Acelerar Precios: pierde unos 30 s en casi cada actualización por la misma causa que Proveedores. El ERP vuelve solo a `#/Home` después de arrancar (en el registro: «Reabrir Lista de Precios · Pantalla …/#/Home»).
 - [ ] Quedan en el PC unos 60 `.spec`, compilaciones viejas en `dist/` y scripts de ventas que no están en Git. Borrarlos requiere confirmación del usuario.
 - [ ] Las descargas antiguas ocupan unos 628 MB en `%LOCALAPPDATA%\BuscadorCodigos\auto_downloads`, y `.cache` guarda bases de versiones anteriores. Decidir si el programa debe conservar solo las últimas.
 - [ ] En cambios de precios, si hay un filtro activo se exportan solo las filas visibles (siempre fue así). Confirmar con el usuario si es lo que quiere.
@@ -44,6 +43,13 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 ```
 
 ### 2026-12-28 · Claude · (este commit)
+- Precios más rápido. En todas las actualizaciones revisadas (14 al 28-12-2026) perdía unos 36 s: el programa confundía el texto «Lista de Precios» del menú con la pestaña del informe, y además el ERP volvía a su inicio.
+- Ahora se abre el informe por su dirección (`ERP_LISTA_PRECIOS_RUTA`). El camino por el menú queda como respaldo.
+- Al abrir el ERP se espera una vez a que termine el regreso a `#/Home` (8 s como máximo). El registro anota «ERP Digital listo tras X s».
+- Pruebas: 148 correctas y 18 escenarios del navegador aislado, incluido el menú engañoso.
+- Se recompiló la v178 local. La dirección del informe salió de los archivos públicos del ERP: **falta confirmarla con la cuenta real**.
+
+### 2026-12-28 · Claude · f22529b
 - Proveedores más rápido. De los 86 s, casi todo eran esperas:
   - 30 s porque el ERP, al terminar de arrancar, vuelve solo a `#/Home` y descarta la pantalla pedida: ahora se detecta y se vuelve a abrir;
   - 30 s en la Beta de Ventas, que no tiene el botón Categorías: ahora se prueba primero Compras y las Beta quedan al final;

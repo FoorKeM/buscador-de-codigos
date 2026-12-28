@@ -27,8 +27,8 @@ class ArticleMasterNotReady(AutoDownloadError):
     """Defontana abrió el ERP, pero no llegó al Maestro de Artículos."""
 
 
-class ArticleRouteMissing(AutoDownloadError):
-    """El menú del ERP de este usuario no incluye la entrada a Artículos probada."""
+class ErpRouteMissing(AutoDownloadError):
+    """El menú del ERP de este usuario no incluye la pantalla pedida."""
 
 
 class TivendoLoginError(AutoDownloadError):
@@ -506,6 +506,41 @@ async def _auto_open_erp(context, page, *, direct_url=config.ERP_DASHBOARD_URL):
     )
 
 
+_ERP_HOME_ROUTES = {"", "/", "/Home", "/dashboard"}
+
+
+def _auto_erp_route(page):
+    location = urlsplit(page.url)
+    return location.fragment.split("?", 1)[0] if location.hostname == "erp.defontana.com" else None
+
+
+async def _auto_wait_erp_home(page, limit=8):
+    """Al terminar de arrancar, el ERP va solo a #/Home y descarta la pantalla que se haya abierto."""
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    while loop.time() - started < limit and _auto_erp_route(page) != "/Home":
+        await _auto_pause(0.2)
+    _auto_log(f"ERP Digital listo tras {loop.time() - started:.1f} s · Ubicación {_auto_page_location(page)}")
+
+
+async def _auto_open_erp_route(page, route):
+    """Abre la pantalla por su dirección: los enlaces del menú suelen quedar tapados."""
+    if _auto_erp_route(page) != route:
+        await page.goto(f"https://erp.defontana.com/#{route}", wait_until="domcontentloaded", timeout=30000)
+
+
+async def _auto_keep_erp_route(page, route):
+    """Vuelve a abrir la pantalla si el ERP regresó a su inicio. Devuelve si seguía abierta."""
+    current = _auto_erp_route(page)
+    if current in {"/PaginaNoEncontrada", "/PaginaSinAcceso"}:
+        raise ErpRouteMissing("El ERP no muestra esta pantalla a tu usuario.")
+    if current not in _ERP_HOME_ROUTES:
+        return True
+    await _auto_open_erp_route(page, route)
+    await _auto_pause(0.5)
+    return False
+
+
 async def _auto_open_defontana_module(context, page, name, expected_host, ready_text, *, direct_url=None):
     """Confirma el módulo de destino en la misma pestaña o en una nueva."""
     def at_destination(candidate):
@@ -677,9 +712,11 @@ async def _auto_click_lista_precios_tab(page):
     await _auto_pause(0.5)
 
 
-async def _auto_get_price_report_frame(base_page):
+async def _auto_get_price_report_frame(base_page, route=None):
     limit = asyncio.get_running_loop().time() + 30
     while asyncio.get_running_loop().time() < limit:
+        if route and not await _auto_keep_erp_route(base_page, route):
+            continue
         for frame in base_page.frames:
             try:
                 if (await frame.locator("input[type='radio']:visible").count() > 0
@@ -692,9 +729,15 @@ async def _auto_get_price_report_frame(base_page):
 
 
 async def _auto_open_price_report(page, step):
-    """Reutiliza la pantalla del informe y la recarga una vez si quedó incompleta."""
+    """Abre el informe por su dirección; si no aparece, recarga y llega por el menú."""
     for attempt in range(2):
         try:
+            if attempt == 0:
+                route = config.ERP_LISTA_PRECIOS_RUTA
+                step("Abrir el informe Lista de Precios")
+                await _auto_open_erp_route(page, route)
+                step("Esperar el formulario de Lista de Precios")
+                return await _auto_get_price_report_frame(page, route)
             step("Abrir Informes de Ventas")
             tab = page.locator("text=Lista de Precios").last
             if not await tab.is_visible():
@@ -927,10 +970,10 @@ async def _auto_reach_category_export(erp_page, step):
         place = " → ".join(route.strip("/").split("/"))
         try:
             step(f"Abrir ERP Digital → {place}")
-            await _auto_open_article_master(erp_page, route)
+            await _auto_open_erp_route(erp_page, route)
             step("Esperar el botón Categorías junto a Limpiar en Resultados")
             return await _auto_find_category_export(erp_page, route)
-        except ArticleRouteMissing:
+        except ErpRouteMissing:
             _auto_log(f"Categorías ERP: el menú de este usuario no incluye {place}")
         except Exception as exc:
             await _auto_navigation_diagnostic(erp_page, f"Buscar Categorías en {place}")
@@ -942,7 +985,7 @@ async def _auto_reach_category_export(erp_page, step):
                 await erp_page.reload(wait_until="domcontentloaded", timeout=30000)
     if failure:
         raise failure
-    raise ArticleRouteMissing(
+    raise ErpRouteMissing(
         "Tu usuario de Defontana no tiene la pantalla Artículos en el menú del ERP. "
         "Pide al administrador de Defontana que habilite Inventario → Artículos.")
 
@@ -964,20 +1007,6 @@ def _auto_log_provider_navigation_failure(request):
     failure = request.failure or ""
     if host and host.endswith(".defontana.com") and re.fullmatch(r"net::ERR_[A-Z0-9_]+", failure):
         _auto_log(f"Categorías ERP: no se pudo navegar a {host} ({failure})")
-
-
-async def _auto_open_article_master(page, route):
-    """Abre la pantalla por su dirección: el enlace del menú suele estar tapado y demora 4 s más."""
-    if _auto_erp_route(page) != route:
-        await page.goto(f"https://erp.defontana.com/#{route}", wait_until="domcontentloaded", timeout=30000)
-
-
-_ERP_HOME_ROUTES = {"", "/", "/Home", "/dashboard"}
-
-
-def _auto_erp_route(page):
-    location = urlsplit(page.url)
-    return location.fragment.split("?", 1)[0] if location.hostname == "erp.defontana.com" else None
 
 
 _CATEGORY_EXPORT_CONTROL = r"""
@@ -1029,13 +1058,7 @@ async def _auto_find_category_export(erp_page, route):
     while loop.time() < deadline:
         if erp_page.is_closed():
             raise AutoDownloadError("Se cerró el navegador antes de abrir la descarga de Categorías.")
-        current = _auto_erp_route(erp_page)
-        if current in {"/PaginaNoEncontrada", "/PaginaSinAcceso"}:
-            raise ArticleRouteMissing("El ERP no muestra esta pantalla a tu usuario.")
-        if current in _ERP_HOME_ROUTES:
-            # Al terminar de arrancar, el ERP vuelve solo a su inicio y descarta la pantalla pedida.
-            await _auto_open_article_master(erp_page, route)
-            await _auto_pause(0.5)
+        if not await _auto_keep_erp_route(erp_page, route):
             continue
         for frame in sorted(erp_page.frames, key=lambda frame: frame.name != "main"):
             try:
@@ -1189,4 +1212,5 @@ class _Session:
         if self._erp is None:
             self.progress("Abriendo ERP Digital de Defontana…")
             self._erp = await _auto_open_erp(self.context, self.page)
+            await _auto_wait_erp_home(self._erp)
         return self._erp

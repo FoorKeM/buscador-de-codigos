@@ -45,6 +45,7 @@ class SourceDownloadControlTests(unittest.TestCase):
         self.stack.enter_context(mock.patch.object(defontana, "_auto_login_defontana", mock.AsyncMock()))
         self.stack.enter_context(mock.patch.object(defontana, "_auto_ensure_mercado_house", mock.AsyncMock()))
         self.stack.enter_context(mock.patch.object(defontana, "_auto_open_pos", mock.AsyncMock()))
+        self.stack.enter_context(mock.patch.object(defontana, "_auto_wait_erp_home", mock.AsyncMock()))
         self.stack.enter_context(mock.patch.object(defontana, "_auto_open_erp", mock.AsyncMock()))
         self.stack.enter_context(mock.patch.dict(sources.READERS, {
             "articulos": lambda path: "catalogo", "packs": lambda path: "packs", "precios": lambda path: "precios"}))

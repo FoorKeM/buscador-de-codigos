@@ -184,7 +184,8 @@ class ProviderSyncTests(unittest.TestCase):
                  mock.patch.object(defontana, "_auto_ensure_mercado_house", mock.AsyncMock()), mock.patch.object(defontana, "_auto_log"), \
                  mock.patch.object(defontana, "_auto_pause", mock.AsyncMock()), \
                  mock.patch.object(defontana, "_auto_open_pos", mock.AsyncMock(return_value=pos)), \
-                 mock.patch.object(defontana, "_auto_open_erp", mock.AsyncMock(return_value=erp)), \
+                 mock.patch.object(defontana, "_auto_wait_erp_home", mock.AsyncMock()), \
+                     mock.patch.object(defontana, "_auto_open_erp", mock.AsyncMock(return_value=erp)), \
                  mock.patch.object(defontana, "_auto_download_from_pos", side_effect=download_pos), \
                  mock.patch.object(defontana, "_auto_download_price_ranges", side_effect=download_prices), \
                  mock.patch.dict(sources.READERS, {"articulos": lambda path: "catalogo", "precios": lambda path: {}}), \
@@ -281,6 +282,7 @@ class ProviderSyncTests(unittest.TestCase):
                      mock.patch.object(defontana, "_auto_new_page", mock.AsyncMock(return_value=(browser, object(), object()))), \
                      mock.patch.object(defontana, "_auto_login_defontana", mock.AsyncMock()), \
                      mock.patch.object(defontana, "_auto_ensure_mercado_house", mock.AsyncMock()) as verify_company, \
+                     mock.patch.object(defontana, "_auto_wait_erp_home", mock.AsyncMock()), \
                      mock.patch.object(defontana, "_auto_open_erp", mock.AsyncMock(return_value=erp)):
                     sync = defontana.auto_download_sources("test", "test", ("proveedores",))
                     loaded, errors = asyncio.run(sync)
@@ -317,7 +319,7 @@ class ProviderSyncTests(unittest.TestCase):
         erp.frames = [frame]
 
         async def run():
-            await defontana._auto_open_article_master(erp, route)
+            await defontana._auto_open_erp_route(erp, route)
             return await defontana._auto_find_category_export(erp, route)
 
         with mock.patch.object(defontana, "_auto_pause", mock.AsyncMock()):
@@ -338,7 +340,7 @@ class ProviderSyncTests(unittest.TestCase):
 
         erp.expect_download = expect_download
         with tempfile.TemporaryDirectory() as directory, \
-             mock.patch.object(defontana, "_auto_open_article_master", mock.AsyncMock()) as open_master, \
+             mock.patch.object(defontana, "_auto_open_erp_route", mock.AsyncMock()) as open_master, \
              mock.patch.object(defontana, "_auto_find_category_export", side_effect=[defontana.ArticleMasterNotReady(), export]) as find, \
              mock.patch.object(sources, "read", return_value={7: "Proveedor"}) as read:
             data = asyncio.run(defontana._auto_download_provider_categories(erp, Path(directory), mock.Mock()))

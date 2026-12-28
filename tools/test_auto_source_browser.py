@@ -17,6 +17,26 @@ import pandas as pd
 from buscador import config, defontana
 
 
+# Menú con el mismo texto que la pestaña del informe, y regreso automático a #/Home al arrancar.
+PRICE_SHELL = """<nav><span class="menu-title">Lista de Precios</span><a href="#/Ventas/Ventas/InformesDeVenta">Informes de Ventas</a>
+    <span>Ventas</span></nav><div id="view"></div><script>
+    const menuOnly = %s;
+    const form = "<iframe name=main src=/price-frame style='width:900px;height:400px'></iframe>";
+    const show = () => {
+        const route = location.hash.slice(1), view = document.querySelector("#view");
+        document.querySelector(".menu-title").hidden = route === "/PaginaNoEncontrada";
+        if (route.endsWith("/InformeListaPrecio")) {
+            if (menuOnly) { location.hash = "/PaginaNoEncontrada"; return; }
+            setTimeout(() => { if (location.hash.slice(1) === route) view.innerHTML = form; }, 400);
+        } else if (route.endsWith("/InformesDeVenta")) {
+            view.innerHTML = "<button>Lista de Precios</button><div></div>";
+            view.firstChild.onclick = () => { view.lastChild.innerHTML = form; };
+        } else view.innerHTML = "";
+    };
+    addEventListener("hashchange", show); show();
+    if (location.hash === "#/dashboard") setTimeout(() => { location.hash = "/Home"; }, %d);</script>"""
+
+
 async def check_article_menu(browser, categories, offered, menu_link, home_after=1500):
     """El ERP real manda a PaginaNoEncontrada las pantallas que no están en el menú del usuario."""
     link = f'<a href="#{offered}">Artículos</a>' if menu_link else ""
@@ -68,7 +88,9 @@ async def main():
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(channel="msedge", headless=True)
         try:
-            for mode in ("direct", "popup-auto", "popup-confirm", "popup-origin"):
+            for mode, menu_only, home_after in (
+                    ("direct", False, 1500), ("popup-auto", False, 1500), ("popup-confirm", False, 1500),
+                    ("popup-origin", False, 1500), ("direct", False, 300), ("direct", False, 60000), ("direct", True, 300)):
                 context = await browser.new_context(accept_downloads=True)
                 exports = []
 
@@ -96,18 +118,19 @@ async def main():
                     elif path == "/popup-origin":
                         body = '''<button onclick="window.opener.location.href='/prices.xlsx';window.close()">Aceptar</button>'''
                     else:
-                        # Formulario deliberadamente tardío, dentro de un iframe.
-                        body = '''<button onclick="document.getElementById('content').innerHTML='<iframe name=main src=/price-frame></iframe>'">Lista de Precios</button>
-                            <div id=content></div>'''
+                        body = PRICE_SHELL % (json.dumps(menu_only), home_after)
                     await route.fulfill(content_type="text/html; charset=utf-8", body="<html><body>" + body + "</body></html>")
 
                 await context.route("**/*", serve)
                 page = await context.new_page()
-                await page.goto("https://erp.defontana.com/informe")
+                await page.goto(config.ERP_DASHBOARD_URL)
                 with tempfile.TemporaryDirectory() as directory, \
                      mock.patch.object(defontana, "_auto_active_price_list_name", return_value="LISTA CONFIGURADA"), \
                      mock.patch.object(defontana, "_auto_log"):
+                    started = asyncio.get_running_loop().time()
+                    await defontana._auto_wait_erp_home(page, limit=2)
                     result = await defontana._auto_download_price_ranges(page, Path(directory))
+                    assert asyncio.get_running_loop().time() - started < 20, "Tardó demasiado"
                     assert result.read_bytes() == xlsx, mode
                 assert exports == ["/prices.xlsx"], (mode, exports)
                 report_pages = [p for p in context.pages if defontana.urlsplit(p.url).hostname == "erp.defontana.com"]

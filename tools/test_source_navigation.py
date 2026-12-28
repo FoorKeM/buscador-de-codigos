@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from buscador import defontana, sources
+from buscador import config, defontana, sources
 from tools.test_defontana_portal import open_with_clock
 
 
@@ -134,28 +134,44 @@ class PriceExportTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PriceReportTests(unittest.TestCase):
-    def test_reutiliza_informe_visible_sin_volver_a_abrir_ventas(self):
-        page = mock.Mock()
-        page.locator.return_value.last.is_visible = mock.AsyncMock(return_value=True)
-        with mock.patch.object(defontana, "_auto_click_classic_sales_report", mock.AsyncMock()) as sales, \
-             mock.patch.object(defontana, "_auto_click_lista_precios_tab", mock.AsyncMock()), \
-             mock.patch.object(defontana, "_auto_get_price_report_frame", mock.AsyncMock(return_value="formulario")):
+    def test_abre_el_informe_por_su_direccion_sin_usar_el_menu(self):
+        page = mock.Mock(url="https://erp.defontana.com/#/Home", goto=mock.AsyncMock())
+        with mock.patch.object(defontana, "_auto_click_lista_precios_tab", mock.AsyncMock()) as tab, \
+             mock.patch.object(defontana, "_auto_get_price_report_frame", mock.AsyncMock(return_value="formulario")) as form:
             result = asyncio.run(defontana._auto_open_price_report(page, mock.Mock()))
         self.assertEqual(result, "formulario")
-        sales.assert_not_awaited()
+        self.assertTrue(page.goto.await_args.args[0].endswith("#/Ventas/Ventas/InformesDeVenta/InformeListaPrecio"))
+        form.assert_awaited_once_with(page, config.ERP_LISTA_PRECIOS_RUTA)
+        tab.assert_not_awaited()
         page.reload.assert_not_called()
 
-    def test_recarga_el_informe_incompleto_en_la_misma_sesion(self):
-        page = mock.Mock(reload=mock.AsyncMock())
+    def test_si_la_direccion_no_sirve_recarga_y_llega_por_el_menu(self):
+        page = mock.Mock(url="https://erp.defontana.com/#/Home", goto=mock.AsyncMock(), reload=mock.AsyncMock())
         page.locator.return_value.last.is_visible = mock.AsyncMock(return_value=True)
-        with mock.patch.object(defontana, "_auto_click_lista_precios_tab", mock.AsyncMock()) as tab, \
-             mock.patch.object(defontana, "_auto_get_price_report_frame", mock.AsyncMock(
-                 side_effect=[defontana.AutoDownloadError("Iframe incompleto"), "formulario"])), \
-             mock.patch.object(defontana, "_auto_navigation_diagnostic", mock.AsyncMock()):
-            result = asyncio.run(defontana._auto_open_price_report(page, mock.Mock()))
-        self.assertEqual(result, "formulario")
-        page.reload.assert_awaited_once_with(wait_until="domcontentloaded", timeout=30000)
-        self.assertEqual(tab.await_count, 2)
+        for failure in (defontana.AutoDownloadError("Iframe incompleto"), defontana.ErpRouteMissing("Sin acceso")):
+            with self.subTest(failure=failure), \
+                 mock.patch.object(defontana, "_auto_click_lista_precios_tab", mock.AsyncMock()) as tab, \
+                 mock.patch.object(defontana, "_auto_get_price_report_frame", mock.AsyncMock(
+                     side_effect=[failure, "formulario"])), \
+                 mock.patch.object(defontana, "_auto_navigation_diagnostic", mock.AsyncMock()):
+                page.reload.reset_mock()
+                result = asyncio.run(defontana._auto_open_price_report(page, mock.Mock()))
+                self.assertEqual(result, "formulario")
+                page.reload.assert_awaited_once_with(wait_until="domcontentloaded", timeout=30000)
+                tab.assert_awaited_once()
+
+    def test_espera_a_que_el_erp_termine_de_arrancar(self):
+        page = mock.Mock(url="https://erp.defontana.com/#/dashboard")
+
+        async def pause(_seconds):
+            page.url = "https://erp.defontana.com/#/Home"
+
+        with mock.patch.object(defontana, "_auto_pause", pause), mock.patch.object(defontana, "_auto_log") as log:
+            asyncio.run(defontana._auto_wait_erp_home(page))
+        self.assertIn("ERP Digital listo", log.call_args.args[0])
+        page.url = "https://erp.defontana.com/#/dashboard"
+        with mock.patch.object(defontana, "_auto_pause", mock.AsyncMock()), mock.patch.object(defontana, "_auto_log"):
+            asyncio.run(asyncio.wait_for(defontana._auto_wait_erp_home(page, limit=0.05), 2))
 
     def test_un_radio_ajeno_no_se_confunde_con_el_formulario(self):
         unrelated = mock.Mock()
@@ -195,7 +211,7 @@ class ProviderRecoveryTests(unittest.TestCase):
 
         page.expect_download = expect_download
         with tempfile.TemporaryDirectory() as directory, \
-             mock.patch.object(defontana, "_auto_open_article_master", mock.AsyncMock()), \
+             mock.patch.object(defontana, "_auto_open_erp_route", mock.AsyncMock()), \
              mock.patch.object(defontana, "_auto_find_category_export", mock.AsyncMock(
                  side_effect=[defontana.AutoDownloadError("No apareció Categorías"), export])), \
              mock.patch.object(defontana, "_auto_navigation_diagnostic", mock.AsyncMock()), \
@@ -209,7 +225,7 @@ class ProviderRecoveryTests(unittest.TestCase):
 
     def test_cancelar_no_recarga_ni_descarga_y_retira_escucha(self):
         page = mock.Mock(set_viewport_size=mock.AsyncMock())
-        with mock.patch.object(defontana, "_auto_open_article_master", mock.AsyncMock()), \
+        with mock.patch.object(defontana, "_auto_open_erp_route", mock.AsyncMock()), \
              mock.patch.object(defontana, "_auto_find_category_export", mock.AsyncMock(side_effect=asyncio.CancelledError)), \
              self.assertRaises(asyncio.CancelledError):
             asyncio.run(defontana._auto_download_provider_categories(page, Path("."), mock.Mock()))

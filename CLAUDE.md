@@ -113,7 +113,7 @@ RootApp (tk.Tk)
 - An unconfirmed result after «Confirmar», or an account-verification screen, stops retries without clearing the saved password. Only an explicit rejection raises `TivendoLoginError`; the name is historical.
 - Reuse already-open pages and sessions. Register download listeners before clicking Exportar. Clean up listeners and tasks on success, error and cancellation.
 - Never replace existing data with an invalid downloaded workbook.
-- The ERP redirects to `/PaginaNoEncontrada` any screen missing from the menu of that user. Suppliers therefore try every route in `ERP_ARTICULOS_RUTAS` plus the «Artículos» links of the menu. It also goes back to `#/Home` by itself shortly after starting, discarding the screen just opened: detect it and open the screen again.
+- The ERP redirects to `/PaginaNoEncontrada` any screen missing from the menu of that user. Suppliers therefore try every route in `ERP_ARTICULOS_RUTAS` plus the «Artículos» links of the menu. It also goes back to `#/Home` by itself shortly after starting, discarding the screen just opened: `_auto_wait_erp_home` waits for it and `_auto_keep_erp_route` opens the screen again. Open ERP screens by route, not through the menu: its texts repeat (for example «Lista de Precios») and get covered.
 
 ---
 

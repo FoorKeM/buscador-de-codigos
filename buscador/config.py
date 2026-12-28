@@ -16,6 +16,7 @@ ERP_ARTICULOS_RUTAS = tuple(f"/{section}/{screen}"
                             for screen in ("Articulos", "ArticulosBeta")
                             for section in ("Compras/OrdenCompra", "Inventario/Inventario", "Ventas/ClientesyProductos"))
 ERP_ARTICULOS_URL = "https://erp.defontana.com/#" + ERP_ARTICULOS_RUTAS[0]
+ERP_LISTA_PRECIOS_RUTA = "/Ventas/Ventas/InformesDeVenta/InformeListaPrecio"
 ERP_DASHBOARD_URL = "https://erp.defontana.com/#/dashboard"
 DEFAULT_TIVENDO_USUARIO = "sistemamercadohouse@gmail.com"
 AUTO_SYNC_SUCURSALES = {
