@@ -8,60 +8,66 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest import mock
 
-import buscador_codigos as app
+import pandas as pd
+
+from buscador import config, defontana, sources, storage
+from buscador.sources import DATA_SOURCES
+from buscador.ui import app, widgets
+from buscador.ui.app import RootApp
+from buscador.ui.home import StartView
 
 
 def write_categories(path, rows):
-    app.pd.DataFrame(rows, columns=["codigo", "nombre", "codigoPadre", "nivel"]).to_excel(
+    pd.DataFrame(rows, columns=["codigo", "nombre", "codigoPadre", "nivel"]).to_excel(
         path, sheet_name="data", index=False)
 
 
 class ProviderSyncTests(unittest.TestCase):
     def test_el_detalle_del_error_permanece_mientras_actualiza_otra_fuente(self):
-        view = object.__new__(app.StartView)
+        view = object.__new__(StartView)
         view.source_failure_details = {}
         view.update_failures = mock.Mock()
         view.update_status = mock.Mock()
-        view.report_source_failure("articulos", app.AutoDownloadError("Falló al esperar Exportar."))
+        view.report_source_failure("articulos", defontana.AutoDownloadError("Falló al esperar Exportar."))
         view.report_source_update("Descargando packs…")
         self.assertIn("Listado de artículos", view.update_failures.config.call_args.kwargs["text"])
         self.assertIn("Exportar", view.update_failures.config.call_args.kwargs["text"])
         view.update_failures.pack_forget.assert_not_called()
 
     def test_recuerda_la_seleccion_y_alterna_marcar_y_desmarcar_todas(self):
-        view = object.__new__(app.StartView)
+        view = object.__new__(StartView)
         view.btn_cargar_auto = mock.Mock()
         view.btn_toggle_sources = mock.Mock()
-        view.source_selection = {key: mock.Mock() for key in app.DATA_SOURCES}
+        view.source_selection = {key: mock.Mock() for key in DATA_SOURCES}
         for key, choice in view.source_selection.items():
             choice.get.return_value = key in {"packs", "proveedores"}
             choice.set.side_effect = lambda value, choice=choice: setattr(choice.get, "return_value", value)
         with tempfile.TemporaryDirectory() as directory, \
-             mock.patch.object(app, "PREF_PATH", Path(directory) / "prefs.json"):
-            app.save_prefs({"geometry": "1120x720"})
+             mock.patch.object(config, "PREF_PATH", Path(directory) / "prefs.json"):
+            storage.save_prefs({"geometry": "1120x720"})
             view.save_source_selection()
-            self.assertEqual(app.load_prefs(), {"geometry": "1120x720", "update_sources": ["packs", "proveedores"]})
+            self.assertEqual(storage.load_prefs(), {"geometry": "1120x720", "update_sources": ["packs", "proveedores"]})
             view.btn_cargar_auto.config.assert_called_with(text="Actualizar seleccionados", state="normal")
             view.btn_toggle_sources.config.assert_called_with(text="Marcar todas")
             view.toggle_all_sources()
-            self.assertEqual(app.load_prefs()["update_sources"], list(app.DATA_SOURCES))
+            self.assertEqual(storage.load_prefs()["update_sources"], list(DATA_SOURCES))
             view.btn_cargar_auto.config.assert_called_with(text="Actualizar todos los datos", state="normal")
             view.btn_toggle_sources.config.assert_called_with(text="Desmarcar todas")
             view.toggle_all_sources()
-            self.assertEqual(app.load_prefs()["update_sources"], [])
+            self.assertEqual(storage.load_prefs()["update_sources"], [])
             view.btn_cargar_auto.config.assert_called_with(text="Actualizar seleccionados", state="disabled")
             view.btn_toggle_sources.config.assert_called_with(text="Marcar todas")
             view.toggle_all_sources()
-            self.assertEqual(view.selected_sources(), tuple(app.DATA_SOURCES))
+            self.assertEqual(view.selected_sources(), tuple(DATA_SOURCES))
 
     def test_inicio_muestra_progreso_y_resultado_en_el_panel(self):
         for error in (None, ValueError("Excel inválido")):
             with self.subTest(error=error):
-                root = object.__new__(app.RootApp)
+                root = object.__new__(RootApp)
                 root._auto_load_busy = False
                 root.start_view = mock.Mock()
                 root.after = lambda _delay, callback: callback()
-                root._aplicar_fuente = mock.Mock()
+                root._apply_source = mock.Mock()
                 root._refresh_start_sources = mock.Mock()
 
                 def load(report, started, finished):
@@ -76,15 +82,15 @@ class ProviderSyncTests(unittest.TestCase):
                     root._refresh_start_sources.assert_called_once_with(("proveedores",))
                     return {"proveedores": data}, {}
 
-                with mock.patch.object(app.tk, "Toplevel") as toplevel, \
-                     mock.patch.object(app.threading, "Thread", side_effect=lambda target, **_: SimpleNamespace(start=target)), \
+                with mock.patch.object(widgets.tk, "Toplevel") as toplevel, \
+                     mock.patch.object(widgets.threading, "Thread", side_effect=lambda target, **_: SimpleNamespace(start=target)), \
                      mock.patch.object(app.messagebox, "showwarning") as warning, \
                      mock.patch.object(app.messagebox, "showinfo") as info:
-                    root._run_source_job(("proveedores",), load)
+                    root.run_source_job(("proveedores",), load)
                 toplevel.assert_not_called()
                 warning.assert_not_called()
                 info.assert_not_called()
-                root.start_view.begin_source_update.assert_called_once_with("Actualizar proveedores", ("proveedores",), batch=False)
+                root.start_view.begin_source_update.assert_called_once_with("Actualizar proveedores", ("proveedores",), batch=False, on_cancel=None)
                 self.assertIn(mock.call("proveedores", "Actualizando"), root.start_view.set_source_status.call_args_list)
                 root.start_view.report_source_update.assert_called_once_with("Buscando Categorías…")
                 root.start_view.finish_source_update.assert_called_once()
@@ -94,21 +100,21 @@ class ProviderSyncTests(unittest.TestCase):
     def test_erp_sigue_la_nueva_pestana_abierta_desde_el_portal(self):
         portal = mock.Mock(url="https://portal.defontana.com/dashboard")
         portal.is_closed.return_value = False
-        erp = mock.Mock(url=app.ERP_DASHBOARD_URL)
+        erp = mock.Mock(url=config.ERP_DASHBOARD_URL)
         erp.is_closed.return_value = False
         erp.get_by_text.return_value.filter.return_value.count = mock.AsyncMock(return_value=1)
         context = SimpleNamespace(pages=[portal], new_page=mock.AsyncMock())
-        with mock.patch.object(app, "_auto_pause", mock.AsyncMock()), \
-             mock.patch.object(app, "_auto_click_portal_module",
+        with mock.patch.object(defontana, "_auto_pause", mock.AsyncMock()), \
+             mock.patch.object(defontana, "_auto_click_portal_module",
                                mock.AsyncMock(side_effect=lambda *_: context.pages.append(erp))) as click:
-            self.assertIs(asyncio.run(app._auto_open_erp(context, portal)), erp)
+            self.assertIs(asyncio.run(defontana._auto_open_erp(context, portal)), erp)
         click.assert_awaited_once_with(portal, "ERP Digital")
         context.new_page.assert_not_awaited()
 
     def test_erp_usa_ruta_directa_si_el_portal_no_avanza(self):
         portal = mock.Mock(url="https://portal.defontana.com/dashboard")
         portal.is_closed.return_value = False
-        erp = mock.Mock(url=app.ERP_ARTICULOS_URL, goto=mock.AsyncMock())
+        erp = mock.Mock(url=config.ERP_ARTICULOS_URL, goto=mock.AsyncMock())
         erp.is_closed.return_value = False
         erp.get_by_text.return_value.filter.return_value.count = mock.AsyncMock(return_value=1)
         context = SimpleNamespace(pages=[portal])
@@ -129,14 +135,14 @@ class ProviderSyncTests(unittest.TestCase):
                 elapsed += 6
 
             with mock.patch.object(loop, "time", side_effect=lambda: start + elapsed), \
-                 mock.patch.object(app, "_auto_pause", side_effect=pause), \
-                 mock.patch.object(app, "_auto_click_portal_module",
-                                   mock.AsyncMock(side_effect=app.AutoDownloadError("Módulo no disponible"))), \
-                 mock.patch.object(app, "_auto_log"):
-                return await app._auto_open_erp(context, portal, direct_url=app.ERP_ARTICULOS_URL)
+                 mock.patch.object(defontana, "_auto_pause", side_effect=pause), \
+                 mock.patch.object(defontana, "_auto_click_portal_module",
+                                   mock.AsyncMock(side_effect=defontana.AutoDownloadError("Módulo no disponible"))), \
+                 mock.patch.object(defontana, "_auto_log"):
+                return await defontana._auto_open_erp(context, portal, direct_url=config.ERP_ARTICULOS_URL)
 
         self.assertIs(asyncio.run(run()), erp)
-        erp.goto.assert_awaited_once_with(app.ERP_ARTICULOS_URL, wait_until="commit", timeout=10000)
+        erp.goto.assert_awaited_once_with(config.ERP_ARTICULOS_URL, wait_until="commit", timeout=10000)
 
     def test_actualizacion_general_intenta_las_cuatro_fuentes_aunque_falle_una(self):
         module = ModuleType("playwright.async_api")
@@ -172,20 +178,19 @@ class ProviderSyncTests(unittest.TestCase):
             old_packs = stored / "packs.xlsx"
             old_packs.write_bytes(b"packs anteriores")
             with mock.patch.dict(sys.modules, {"playwright": ModuleType("playwright"), "playwright.async_api": module}), \
-                 mock.patch.object(app, "APP_DATA_DIR", root), mock.patch.object(app, "AUTO_DOWNLOAD_DIR", stored), \
-                 mock.patch.object(app, "_auto_new_page", mock.AsyncMock(return_value=(browser, object(), object()))), \
-                 mock.patch.object(app, "_auto_login_defontana", mock.AsyncMock()) as login, \
-                 mock.patch.object(app, "_auto_ensure_mercado_house", mock.AsyncMock()), mock.patch.object(app, "_auto_log"), \
-                 mock.patch.object(app, "_auto_pause", mock.AsyncMock()), \
-                 mock.patch.object(app, "_auto_open_pos", mock.AsyncMock(return_value=pos)), \
-                 mock.patch.object(app, "_auto_open_erp", mock.AsyncMock(return_value=erp)), \
-                 mock.patch.object(app, "_auto_download_from_pos", side_effect=download_pos), \
-                 mock.patch.object(app, "_auto_download_price_ranges", side_effect=download_prices), \
-                 mock.patch.object(app, "leer_catalogo_articulos", return_value="catalogo"), \
-                 mock.patch.object(app, "load_price_ranges_data", return_value=(None, {})), \
-                 mock.patch.object(app, "_auto_download_provider_categories", mock.AsyncMock(return_value={7: "Proveedor"})):
-                loaded, errors = asyncio.run(app.auto_download_sources(
-                    "test", "test", tuple(app.DATA_SOURCES),
+                 mock.patch.object(config, "APP_DATA_DIR", root), mock.patch.object(config, "AUTO_DOWNLOAD_DIR", stored), \
+                 mock.patch.object(defontana, "_auto_new_page", mock.AsyncMock(return_value=(browser, object(), object()))), \
+                 mock.patch.object(defontana, "_auto_login_defontana", mock.AsyncMock()) as login, \
+                 mock.patch.object(defontana, "_auto_ensure_mercado_house", mock.AsyncMock()), mock.patch.object(defontana, "_auto_log"), \
+                 mock.patch.object(defontana, "_auto_pause", mock.AsyncMock()), \
+                 mock.patch.object(defontana, "_auto_open_pos", mock.AsyncMock(return_value=pos)), \
+                 mock.patch.object(defontana, "_auto_open_erp", mock.AsyncMock(return_value=erp)), \
+                 mock.patch.object(defontana, "_auto_download_from_pos", side_effect=download_pos), \
+                 mock.patch.object(defontana, "_auto_download_price_ranges", side_effect=download_prices), \
+                 mock.patch.dict(sources.READERS, {"articulos": lambda path: "catalogo", "precios": lambda path: {}}), \
+                 mock.patch.object(defontana, "_auto_download_provider_categories", mock.AsyncMock(return_value={7: "Proveedor"})):
+                loaded, errors = asyncio.run(defontana.auto_download_sources(
+                    "test", "test", tuple(DATA_SOURCES),
                     on_start=lambda key: events.append((key, "inicio")),
                     on_result=lambda key, data, error: events.append((key, "error" if error else "listo"))))
             self.assertEqual(events, [("articulos", "inicio"), ("articulos", "listo"),
@@ -206,26 +211,26 @@ class ProviderSyncTests(unittest.TestCase):
             path = Path(directory) / "categorias.xlsx"
             store = Path(directory) / "empresas.json"
             write_categories(path, [(7, "NUEVO NOMBRE", None, 1), (196, "NA", None, 1)])
-            root = object.__new__(app.RootApp)
+            root = object.__new__(RootApp)
             root._auto_load_busy = False
             root.start_view = mock.Mock()
             root.after = lambda _delay, callback: callback()
             root._refresh_start_sources = mock.Mock()
 
-            with mock.patch.object(app, "EMP_PATH", store), \
-                 mock.patch.object(app, "PREF_PATH", Path(directory) / "prefs.json"), \
+            with mock.patch.object(config, "EMP_PATH", store), \
+                 mock.patch.object(config, "PREF_PATH", Path(directory) / "prefs.json"), \
                  mock.patch.object(app.filedialog, "askopenfilename", return_value=str(path)), \
-                 mock.patch.object(app.threading, "Thread", side_effect=lambda target, **_: SimpleNamespace(start=target)):
-                app.save_empresas({7: "Nombre anterior", 12: "Ya no existe"})
-                root._cargar_archivo_fuente("proveedores")
+                 mock.patch.object(widgets.threading, "Thread", side_effect=lambda target, **_: SimpleNamespace(start=target)):
+                storage.save_empresas({7: "Nombre anterior", 12: "Ya no existe"})
+                root.choose_source_file("proveedores")
                 expected = {7: "NUEVO NOMBRE", 196: "NA"}
-                self.assertEqual(app.load_empresas(), expected)
+                self.assertEqual(storage.load_empresas(), expected)
                 self.assertTrue(path.is_file())
 
                 write_categories(path, [(7, "Uno", None, 1), (7, "Duplicado", None, 1)])
-                root._cargar_archivo_fuente("proveedores")
+                root.choose_source_file("proveedores")
                 root.start_view.set_source_status.assert_called_with("proveedores", "Error")
-                self.assertEqual(app.load_empresas(), expected)
+                self.assertEqual(storage.load_empresas(), expected)
                 root._refresh_start_sources.assert_called_once_with(("proveedores",))
 
     def test_descarga_de_categorias_se_limpia_con_excel_valido_o_invalido(self):
@@ -245,7 +250,7 @@ class ProviderSyncTests(unittest.TestCase):
         inventory.evaluate_handle = mock.AsyncMock(return_value=inspection)
         outer = mock.Mock()
         outer.name = ""
-        erp = mock.Mock(url=app.ERP_DASHBOARD_URL, goto=mock.AsyncMock(), set_viewport_size=mock.AsyncMock(),
+        erp = mock.Mock(url=config.ERP_DASHBOARD_URL, goto=mock.AsyncMock(), set_viewport_size=mock.AsyncMock(),
                         frames=[outer, inventory])
         erp.is_closed.return_value = False
         erp.locator.return_value.first.is_visible = mock.AsyncMock(return_value=False)
@@ -267,31 +272,31 @@ class ProviderSyncTests(unittest.TestCase):
 
                 download = SimpleNamespace(save_as=save_as)
                 with mock.patch.dict(sys.modules, {"playwright": ModuleType("playwright"), "playwright.async_api": module}), \
-                     mock.patch.object(app, "APP_DATA_DIR", staging_root), \
-                     mock.patch.object(app, "_auto_log"), \
-                     mock.patch.object(app, "_auto_pause", mock.AsyncMock()), \
-                     mock.patch.object(app, "_auto_new_page", mock.AsyncMock(return_value=(browser, object(), object()))), \
-                     mock.patch.object(app, "_auto_login_defontana", mock.AsyncMock()), \
-                     mock.patch.object(app, "_auto_ensure_mercado_house", mock.AsyncMock()) as verify_company, \
-                     mock.patch.object(app, "_auto_open_erp", mock.AsyncMock(return_value=erp)):
-                    sync = app.auto_download_sources("test", "test", ("proveedores",))
+                     mock.patch.object(config, "APP_DATA_DIR", staging_root), \
+                     mock.patch.object(defontana, "_auto_log"), \
+                     mock.patch.object(defontana, "_auto_pause", mock.AsyncMock()), \
+                     mock.patch.object(defontana, "_auto_new_page", mock.AsyncMock(return_value=(browser, object(), object()))), \
+                     mock.patch.object(defontana, "_auto_login_defontana", mock.AsyncMock()), \
+                     mock.patch.object(defontana, "_auto_ensure_mercado_house", mock.AsyncMock()) as verify_company, \
+                     mock.patch.object(defontana, "_auto_open_erp", mock.AsyncMock(return_value=erp)):
+                    sync = defontana.auto_download_sources("test", "test", ("proveedores",))
                     loaded, errors = asyncio.run(sync)
                     if rows:
                         self.assertEqual(loaded["proveedores"], {196: "ELEPHANT"})
                     else:
                         self.assertIn("vacío", str(errors["proveedores"]))
                     self.assertTrue(verify_company.await_args.kwargs["require_confirmation"])
-                erp.goto.assert_awaited_with(app.ERP_ARTICULOS_URL, wait_until="domcontentloaded", timeout=30000)
+                erp.goto.assert_awaited_with(config.ERP_ARTICULOS_URL, wait_until="domcontentloaded", timeout=30000)
                 self.assertEqual(len(downloads), 1 if rows else 3)
                 self.assertEqual(list(staging_root.iterdir()), [])
         self.assertEqual(browser.close.await_count, 2)
         self.assertEqual(export.click.await_count, 4)
         self.assertEqual(export.dispose.await_count, 4)
-        inventory.evaluate_handle.assert_awaited_with(app._CATEGORY_EXPORT_CONTROL)
+        inventory.evaluate_handle.assert_awaited_with(defontana._CATEGORY_EXPORT_CONTROL)
         outer.evaluate_handle.assert_not_called()
 
     def test_maestro_de_articulos_prioriza_el_enlace_del_menu(self):
-        erp = mock.Mock(url=app.ERP_DASHBOARD_URL, wait_for_url=mock.AsyncMock(), goto=mock.AsyncMock())
+        erp = mock.Mock(url=config.ERP_DASHBOARD_URL, wait_for_url=mock.AsyncMock(), goto=mock.AsyncMock())
         link = erp.locator.return_value.first
         link.is_visible = mock.AsyncMock(side_effect=[False, True])
         link.click = mock.AsyncMock()
@@ -300,15 +305,15 @@ class ProviderSyncTests(unittest.TestCase):
         inventory.is_visible = mock.AsyncMock(return_value=True)
         inventory.click = mock.AsyncMock()
 
-        asyncio.run(app._auto_open_article_master(erp))
+        asyncio.run(defontana._auto_open_article_master(erp))
 
         erp.get_by_text.assert_called_once_with("Inventario", exact=True)
         inventory.click.assert_awaited_once()
         link.wait_for.assert_awaited_once_with(state="visible", timeout=5000)
         link.click.assert_awaited_once()
         route = erp.wait_for_url.await_args.args[0]
-        self.assertTrue(route(app.ERP_ARTICULOS_URL))
-        self.assertFalse(route(app.ERP_DASHBOARD_URL))
+        self.assertTrue(route(config.ERP_ARTICULOS_URL))
+        self.assertFalse(route(config.ERP_DASHBOARD_URL))
         erp.goto.assert_not_awaited()
 
     def test_reintenta_abrir_el_maestro_una_vez_antes_de_descargar(self):
@@ -325,10 +330,10 @@ class ProviderSyncTests(unittest.TestCase):
 
         erp.expect_download = expect_download
         with tempfile.TemporaryDirectory() as directory, \
-             mock.patch.object(app, "_auto_open_article_master", mock.AsyncMock()) as open_master, \
-             mock.patch.object(app, "_auto_find_category_export", side_effect=[app.ArticleMasterNotReady(), export]) as find, \
-             mock.patch.object(app, "leer_proveedores_defontana", return_value={7: "Proveedor"}) as read:
-            data = asyncio.run(app._auto_download_provider_categories(erp, Path(directory), mock.Mock()))
+             mock.patch.object(defontana, "_auto_open_article_master", mock.AsyncMock()) as open_master, \
+             mock.patch.object(defontana, "_auto_find_category_export", side_effect=[defontana.ArticleMasterNotReady(), export]) as find, \
+             mock.patch.object(sources, "read", return_value={7: "Proveedor"}) as read:
+            data = asyncio.run(defontana._auto_download_provider_categories(erp, Path(directory), mock.Mock()))
 
         self.assertEqual(data, {7: "Proveedor"})
         self.assertEqual(open_master.await_count, 2)

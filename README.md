@@ -32,7 +32,14 @@ flowchart TD
 
 ## Tecnologías
 
-**Python**, Tkinter/ttk, pandas, NumPy, openpyxl y Playwright. El código principal está en [`buscador_codigos.py`](buscador_codigos.py).
+**Python**, Tkinter/ttk, pandas, NumPy, openpyxl y Playwright. El programa está en la carpeta [`buscador`](buscador), separado en módulos:
+
+- lectura de cada fuente de datos (`articles`, `packs`, `price_ranges`, `suppliers`) y una caché común;
+- motor de búsqueda (`search`), sin dependencia de la interfaz;
+- descarga automática (`defontana`);
+- una pantalla por archivo (`ui/`).
+
+[`buscador_codigos.py`](buscador_codigos.py) es el punto de entrada.
 
 ## Ejecutar desde el código
 
@@ -47,7 +54,7 @@ python -m venv .venv
 
 Las dependencias no tienen versiones fijadas en este repositorio. Estos comandos corresponden a los paquetes utilizados por el código; no constituyen una matriz de compatibilidad entre versiones.
 
-Las versiones distribuidas se conservan en [Releases](https://github.com/FoorKeM/buscador-de-codigos/releases) y en los tags del repositorio. Se mantiene un archivo principal de desarrollo, en lugar de copiar el programa con un nombre nuevo en cada versión.
+Las versiones distribuidas se conservan en [Releases](https://github.com/FoorKeM/buscador-de-codigos/releases) y en los tags del repositorio. No se copian los archivos con un nombre nuevo en cada versión.
 
 ## Uso
 
@@ -70,6 +77,12 @@ Las columnas tienen un ancho intermedio y se presentan centradas, sin estirarse 
 **+ Segundo rango y precio** muestra **Rango inicial 2 | Rango final 2 | Precios 2**. También puedes pegar cada una de estas columnas por separado. Si un producto no tiene segundo rango, sus tres campos se dejan vacíos. Los rangos no pueden superponerse. Al desactivar el segundo rango, sus datos no se exportan.
 
 El pegado se realiza **una columna por vez**, en el cuadro que elijas. Si copias varias columnas juntas, se pide copiar una sola y se conservan los datos ya ingresados. No hay botón ni función de pegado de tablas completas. La vista previa permite revisar y editar antes de guardar. El archivo generado mantiene las siete columnas de Tivendo (`Código`, `RangoInicial1`, `RangoFinal1`, `Precio1`, `RangoInicial2`, `RangoFinal2`, `Precio2`).
+
+La vista previa incluye **¿Tiene otro rango?**, con las cantidades del segundo
+rango del archivo guardado. Distingue **Sin rango adicional** de **Sin información**
+y muestra el archivo y su fecha como referencia. Leer ese archivo es local: no
+descarga nada al entrar ni rellena precios existentes. Esta columna es informativa
+y no se incluye en el Excel de importación.
 
 ## Acceso por Defontana (v176)
 
@@ -96,10 +109,10 @@ La tuerca de la esquina superior permite editar el acceso de Defontana utilizado
 
 ## Comprobación y límites
 
-Las pruebas de numeración de artículos, actualización manual y formato de exportación se pueden ejecutar sin abrir ventanas, sin navegador y sin conectarse a Tivendo:
+Las pruebas se ejecutan con ventanas ocultas, sin navegador, sin conectarse a Defontana y con una carpeta de datos temporal:
 
 ```powershell
-python -m unittest -v tools.test_price_ranges_paste tools.test_price_changes tools.test_bulk_workflows.SecuenciaTests tools.test_bulk_workflows.DescargaTests
+python -m unittest tools.test_search tools.test_price_ranges_paste tools.test_price_changes tools.test_bulk_workflows.SecuenciaTests tools.test_bulk_workflows.DescargaTests tools.test_defontana_login tools.test_defontana_portal tools.test_source_navigation tools.test_source_update_control tools.test_launcher tools.test_snake_game tools.test_provider_sync tools.test_credentials_settings tools.test_installation_check
 ```
 
 `tools.test_bulk_workflows.InterfazTests` incluye pruebas de interfaz que abren ventanas; se ejecutan solo cuando se desea hacer una revisión visual. Una comprobación manual debe cubrir códigos conocidos, códigos inexistentes, consultas por lotes, filtros y exportación, utilizando un catálogo de prueba.
@@ -111,27 +124,3 @@ La búsqueda local puede revisarse con datos de prueba. Las operaciones conectad
 ---
 
 Proyecto del catálogo de [Sebastian Araya — Sistemas, Logística y Automatización](https://github.com/FoorKeM).
-
-## Interfaz v144
-
-Artículos y Precios usan la misma distribución: título, estado, archivo, fecha y
-botón azul de actualización debajo. El archivo y la fecha del listado de artículos
-se muestran por separado para facilitar su lectura. Se conserva el funcionamiento
-de las descargas y de la exportación para Tivendo.
-
-
-## Limpieza v145
-
-Retiradas la descarga exclusiva de precios al entrar, su tarjeta, comparación,
-columnas y estados de confirmación, junto con los ayudantes que dejaron de usarse.
-El lector compartido conserva los rangos de cantidades del buscador; su caché se
-renueva al leer el formato reducido. También se retiró `ConvertView`, una vista
-antigua sin accesos desde el menú: la conversión activa continúa en
-`AutoBuildDBWindow` y `transform_export`.
-
-
-La vista previa incluye **¿Tiene otro rango?**, con las cantidades del segundo
-rango del archivo guardado. Distingue **Sin rango adicional** de **Sin información**
-y muestra el archivo y su fecha como referencia. Leer ese archivo es local: no
-descarga nada al entrar ni rellena precios existentes. Esta columna es informativa
-y no se incluye en el Excel de importación.

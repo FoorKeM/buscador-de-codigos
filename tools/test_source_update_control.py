@@ -8,7 +8,10 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest import mock
 
-import buscador_codigos as app
+from buscador import config, defontana, sources
+from buscador.ui import widgets
+from buscador.ui.app import RootApp
+from buscador.ui.home import StartView
 
 
 class SourceDownloadControlTests(unittest.TestCase):
@@ -33,21 +36,20 @@ class SourceDownloadControlTests(unittest.TestCase):
         self.stack.enter_context(mock.patch.dict("sys.modules", {
             "playwright": ModuleType("playwright"), "playwright.async_api": self.module,
         }))
-        self.stack.enter_context(mock.patch.object(app, "APP_DATA_DIR", self.directory))
-        self.stack.enter_context(mock.patch.object(app, "AUTO_DOWNLOAD_DIR", self.stored))
-        self.stack.enter_context(mock.patch.object(app, "_auto_log"))
-        self.stack.enter_context(mock.patch.object(app, "_auto_pause", mock.AsyncMock()))
-        self.stack.enter_context(mock.patch.object(app, "_auto_new_page",
+        self.stack.enter_context(mock.patch.object(config, "APP_DATA_DIR", self.directory))
+        self.stack.enter_context(mock.patch.object(config, "AUTO_DOWNLOAD_DIR", self.stored))
+        self.stack.enter_context(mock.patch.object(defontana, "_auto_log"))
+        self.stack.enter_context(mock.patch.object(defontana, "_auto_pause", mock.AsyncMock()))
+        self.stack.enter_context(mock.patch.object(defontana, "_auto_new_page",
             mock.AsyncMock(return_value=(self.browser, object(), object()))))
-        self.stack.enter_context(mock.patch.object(app, "_auto_login_defontana", mock.AsyncMock()))
-        self.stack.enter_context(mock.patch.object(app, "_auto_ensure_mercado_house", mock.AsyncMock()))
-        self.stack.enter_context(mock.patch.object(app, "_auto_open_pos", mock.AsyncMock()))
-        self.stack.enter_context(mock.patch.object(app, "_auto_open_erp", mock.AsyncMock()))
-        self.stack.enter_context(mock.patch.object(app, "leer_catalogo_articulos", return_value="catalogo"))
-        self.stack.enter_context(mock.patch.object(app, "load_packs_data", return_value="packs"))
-        self.stack.enter_context(mock.patch.object(app, "load_price_ranges_data", return_value="precios"))
+        self.stack.enter_context(mock.patch.object(defontana, "_auto_login_defontana", mock.AsyncMock()))
+        self.stack.enter_context(mock.patch.object(defontana, "_auto_ensure_mercado_house", mock.AsyncMock()))
+        self.stack.enter_context(mock.patch.object(defontana, "_auto_open_pos", mock.AsyncMock()))
+        self.stack.enter_context(mock.patch.object(defontana, "_auto_open_erp", mock.AsyncMock()))
+        self.stack.enter_context(mock.patch.dict(sources.READERS, {
+            "articulos": lambda path: "catalogo", "packs": lambda path: "packs", "precios": lambda path: "precios"}))
         self.download = self.stack.enter_context(mock.patch.object(
-            app, "_auto_download_from_pos", mock.AsyncMock(side_effect=self.write_export)))
+            defontana, "_auto_download_from_pos", mock.AsyncMock(side_effect=self.write_export)))
 
     async def write_export(self, _page, _section, name, folder, **_):
         path = folder / name
@@ -56,7 +58,7 @@ class SourceDownloadControlTests(unittest.TestCase):
 
     def run_download(self, keys):
         async def run():
-            return await asyncio.wait_for(app.auto_download_sources(
+            return await asyncio.wait_for(defontana.auto_download_sources(
                 "usuario", "clave", keys, self.messages.append,
                 on_start=self.started, on_result=self.finished, cancel_event=self.cancel), timeout=3)
         return asyncio.run(run())
@@ -124,7 +126,7 @@ class SourceDownloadControlTests(unittest.TestCase):
             self.cancel.set()
             return "catalogo"
 
-        with mock.patch.object(app, "leer_catalogo_articulos", side_effect=cancel_parsing):
+        with mock.patch.dict(sources.READERS, {"articulos": cancel_parsing}):
             loaded, errors = self.run_download(("articulos",))
         self.assertEqual((loaded, errors), ({}, {}))
         self.finished.assert_not_called()
@@ -137,7 +139,7 @@ class SourceDownloadControlTests(unittest.TestCase):
             self.cancel.set()
             await asyncio.sleep(0)
 
-        with mock.patch.object(app, "_auto_pause", side_effect=cancel_wait):
+        with mock.patch.object(defontana, "_auto_pause", side_effect=cancel_wait):
             loaded, errors = self.run_download(("articulos",))
         self.assertEqual((loaded, errors), ({}, {}))
         self.download.assert_awaited_once()
@@ -147,14 +149,14 @@ class SourceDownloadControlTests(unittest.TestCase):
             self.cancel.set()
             await asyncio.Event().wait()
 
-        with mock.patch.object(app, "_auto_login_defontana", side_effect=wait_login):
+        with mock.patch.object(defontana, "_auto_login_defontana", side_effect=wait_login):
             loaded, errors = self.run_download(("articulos",))
         self.assertEqual((loaded, errors), ({}, {}))
         self.download.assert_not_awaited()
         self.browser.close.assert_awaited_once()
 
     def test_reintenta_el_login_si_el_portal_falla_temporalmente(self):
-        with mock.patch.object(app, "_auto_login_defontana",
+        with mock.patch.object(defontana, "_auto_login_defontana",
                 mock.AsyncMock(side_effect=[TimeoutError("Portal lento"), None])) as login:
             loaded, errors = self.run_download(("articulos",))
         self.assertEqual(login.await_count, 2)
@@ -163,27 +165,27 @@ class SourceDownloadControlTests(unittest.TestCase):
         self.assertTrue(any("Falló al iniciar sesión" in text for text in self.messages))
 
     def test_credenciales_incorrectas_se_informan_sin_repetir_el_login(self):
-        with mock.patch.object(app, "_auto_login_defontana",
-                mock.AsyncMock(side_effect=app.TivendoLoginError("Credenciales incorrectas"))) as login:
-            with self.assertRaises(app.TivendoLoginError):
+        with mock.patch.object(defontana, "_auto_login_defontana",
+                mock.AsyncMock(side_effect=defontana.TivendoLoginError("Credenciales incorrectas"))) as login:
+            with self.assertRaises(defontana.TivendoLoginError):
                 self.run_download(("articulos",))
         login.assert_awaited_once()
         self.download.assert_not_awaited()
         self.browser.close.assert_awaited_once()
 
     def test_respuesta_de_acceso_desconocida_no_reintenta_el_login(self):
-        with mock.patch.object(app, "_auto_login_defontana", mock.AsyncMock(
-                side_effect=app.DefontanaLoginUnconfirmed("Esperando confirmación"))) as login:
-            with self.assertRaises(app.DefontanaLoginUnconfirmed):
+        with mock.patch.object(defontana, "_auto_login_defontana", mock.AsyncMock(
+                side_effect=defontana.DefontanaLoginUnconfirmed("Esperando confirmación"))) as login:
+            with self.assertRaises(defontana.DefontanaLoginUnconfirmed):
                 self.run_download(("articulos",))
         login.assert_awaited_once()
         self.download.assert_not_awaited()
         self.browser.close.assert_awaited_once()
 
     def test_error_de_acceso_al_cambiar_empresa_no_se_reintenta_por_incluir_proveedores(self):
-        with mock.patch.object(app, "_auto_ensure_mercado_house", mock.AsyncMock(
-                side_effect=app.DefontanaLoginUnconfirmed("Acceso sin confirmar"))) as company:
-            with self.assertRaises(app.DefontanaLoginUnconfirmed):
+        with mock.patch.object(defontana, "_auto_ensure_mercado_house", mock.AsyncMock(
+                side_effect=defontana.DefontanaLoginUnconfirmed("Acceso sin confirmar"))) as company:
+            with self.assertRaises(defontana.DefontanaLoginUnconfirmed):
                 self.run_download(("articulos", "proveedores"))
         company.assert_awaited_once()
         self.download.assert_not_awaited()
@@ -192,11 +194,11 @@ class SourceDownloadControlTests(unittest.TestCase):
 
 class SourceCancellationUiTests(unittest.TestCase):
     def test_cancelar_desde_inicio_restaura_controles_y_marca_pendientes(self):
-        root = object.__new__(app.RootApp)
+        root = object.__new__(RootApp)
         root._auto_load_busy = False
         root.start_view = mock.Mock()
         root.after = lambda _delay, callback: callback()
-        root._aplicar_fuente = mock.Mock()
+        root._apply_source = mock.Mock()
         root._refresh_start_sources = mock.Mock()
         article = (Path("articulos.xlsx"), "catalogo")
 
@@ -209,12 +211,12 @@ class SourceCancellationUiTests(unittest.TestCase):
             report("Este mensaje tardío no debe ocultar la cancelación")
             return {"articulos": article}, {}
 
-        with mock.patch.object(app.threading, "Thread",
+        with mock.patch.object(widgets.threading, "Thread",
                 side_effect=lambda target, **_: SimpleNamespace(start=target)):
-            root._run_source_job(("articulos", "packs", "precios"), load, batch=True, cancellable=True)
+            root.run_source_job(("articulos", "packs", "precios"), load, batch=True, cancellable=True)
         root.start_view.show_source_cancelling.assert_called_once()
         root.start_view.report_source_update.assert_not_called()
-        root._aplicar_fuente.assert_called_once_with("articulos", article)
+        root._apply_source.assert_called_once_with("articulos", article)
         root.start_view.set_source_status.assert_any_call("packs", "Cancelado")
         root.start_view.set_source_status.assert_any_call("precios", "Cancelado")
         self.assertEqual(root.start_view.finish_source_update.call_args.args[0], "Actualización cancelada")
@@ -224,7 +226,7 @@ class SourceCancellationUiTests(unittest.TestCase):
     def test_el_boton_individual_o_general_vuelve_a_su_accion_original(self):
         for batch in (False, True):
             with self.subTest(batch=batch):
-                view = object.__new__(app.StartView)
+                view = object.__new__(StartView)
                 view.btn_cargar_auto = mock.Mock()
                 view.btn_buscar = mock.Mock()
                 view.source_update_buttons = {"articulos": mock.Mock()}

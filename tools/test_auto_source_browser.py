@@ -10,12 +10,14 @@ from unittest import mock
 
 from playwright.async_api import async_playwright
 
-import buscador_codigos as app
+import pandas as pd
+
+from buscador import config, defontana
 
 
 async def main():
     workbook = io.BytesIO()
-    app.pd.DataFrame({"codigo": [7], "nombre": ["Proveedor de prueba"],
+    pd.DataFrame({"codigo": [7], "nombre": ["Proveedor de prueba"],
                       "codigoPadre": [None], "nivel": [1]}).to_excel(workbook, sheet_name="data", index=False)
     xlsx = workbook.getvalue()
 
@@ -27,7 +29,7 @@ async def main():
                 exports = []
 
                 async def serve(route):
-                    path = app.urlsplit(route.request.url).path
+                    path = defontana.urlsplit(route.request.url).path
                     if path.endswith(".xlsx"):
                         exports.append(path)
                         await route.fulfill(status=200, headers={
@@ -59,12 +61,12 @@ async def main():
                 page = await context.new_page()
                 await page.goto("https://erp.defontana.com/informe")
                 with tempfile.TemporaryDirectory() as directory, \
-                     mock.patch.object(app, "_auto_active_price_list_name", return_value="LISTA CONFIGURADA"), \
-                     mock.patch.object(app, "_auto_log"):
-                    result = await app._auto_download_price_ranges(page, Path(directory))
+                     mock.patch.object(defontana, "_auto_active_price_list_name", return_value="LISTA CONFIGURADA"), \
+                     mock.patch.object(defontana, "_auto_log"):
+                    result = await defontana._auto_download_price_ranges(page, Path(directory))
                     assert result.read_bytes() == xlsx, mode
                 assert exports == ["/prices.xlsx"], (mode, exports)
-                report_pages = [p for p in context.pages if app.urlsplit(p.url).hostname == "erp.defontana.com"]
+                report_pages = [p for p in context.pages if defontana.urlsplit(p.url).hostname == "erp.defontana.com"]
                 assert report_pages == [page], (mode, [p.url for p in report_pages])
                 await context.close()
                 print(f"Precios: {mode}, lista correcta, una exportación, ventana temporal cerrada: OK")
@@ -72,7 +74,7 @@ async def main():
             context = await browser.new_context(accept_downloads=True)
 
             async def categories(route):
-                path = app.urlsplit(route.request.url).path
+                path = defontana.urlsplit(route.request.url).path
                 if path.endswith(".xlsx"):
                     await route.fulfill(status=200, headers={
                         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -90,9 +92,9 @@ async def main():
 
             await context.route("**/*", categories)
             page = await context.new_page()
-            await page.goto(app.ERP_ARTICULOS_URL)
-            with tempfile.TemporaryDirectory() as directory, mock.patch.object(app, "_auto_log"):
-                result = await app._auto_download_provider_categories(page, Path(directory), lambda _: None)
+            await page.goto(config.ERP_ARTICULOS_URL)
+            with tempfile.TemporaryDirectory() as directory, mock.patch.object(defontana, "_auto_log"):
+                result = await defontana._auto_download_provider_categories(page, Path(directory), lambda _: None)
             assert result == {7: "Proveedor de prueba"}, result
             await context.close()
             print("Proveedores: Categorías en iframe junto a Limpiar, Excel validado: OK")

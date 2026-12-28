@@ -9,7 +9,7 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest import mock
 
-import buscador_codigos as app
+from buscador import config, defontana
 
 
 def page_at(url, ready=0):
@@ -29,8 +29,8 @@ async def open_with_clock(action):
         elapsed += 2
 
     with mock.patch.object(loop, "time", side_effect=lambda: start + elapsed), \
-         mock.patch.object(app, "_auto_pause", side_effect=pause), \
-         mock.patch.object(app, "_auto_log"):
+         mock.patch.object(defontana, "_auto_pause", side_effect=pause), \
+         mock.patch.object(defontana, "_auto_log"):
         return await action()
 
 
@@ -41,7 +41,7 @@ class PortalSelectionTests(unittest.TestCase):
         self.modules = mock.patch.dict(sys.modules, {"playwright.async_api": playwright})
         self.modules.start()
         self.addCleanup(self.modules.stop)
-        self.log = mock.patch.object(app, "_auto_log")
+        self.log = mock.patch.object(defontana, "_auto_log")
         self.log.start()
         self.addCleanup(self.log.stop)
 
@@ -53,7 +53,7 @@ class PortalSelectionTests(unittest.TestCase):
             with self.subTest(module=name):
                 page = mock.Mock(wait_for_function=mock.AsyncMock())
                 page.locator.return_value.click = mock.AsyncMock()
-                asyncio.run(app._auto_click_portal_module(page, name))
+                asyncio.run(defontana._auto_click_portal_module(page, name))
                 self.assertEqual(page.wait_for_function.call_args.kwargs["arg"], aliases)
                 page.get_by_text.assert_not_called()
                 page.locator.return_value.click.assert_awaited_once()
@@ -63,7 +63,7 @@ class PortalSelectionTests(unittest.TestCase):
         tab = page.get_by_text.return_value.filter.return_value.first
         tab.click = mock.AsyncMock()
         page.locator.return_value.click = mock.AsyncMock()
-        asyncio.run(app._auto_click_portal_module(page, "Punto de Ventas"))
+        asyncio.run(defontana._auto_click_portal_module(page, "Punto de Ventas"))
         page.get_by_text.assert_called_once_with("Todos", exact=True)
         tab.click.assert_awaited_once()
         self.assertEqual(page.wait_for_function.await_count, 2)
@@ -73,8 +73,8 @@ class PortalSelectionTests(unittest.TestCase):
         page = mock.Mock(wait_for_function=mock.AsyncMock(side_effect=TimeoutError()))
         page.get_by_text.return_value.filter.return_value.first.click = mock.AsyncMock()
         page.locator.return_value.click = mock.AsyncMock()
-        with self.assertRaisesRegex(app.AutoDownloadError, "ERP Digital.*Todos"):
-            asyncio.run(app._auto_click_portal_module(page, "ERP Digital"))
+        with self.assertRaisesRegex(defontana.AutoDownloadError, "ERP Digital.*Todos"):
+            asyncio.run(defontana._auto_click_portal_module(page, "ERP Digital"))
         page.locator.return_value.click.assert_not_awaited()
 
 
@@ -83,8 +83,8 @@ class PortalNavigationTests(unittest.TestCase):
         portal = page_at("https://portal.defontana.com/dashboard")
         pos = page_at("https://tivendoapp.defontana.com/", ready=1)
         context = SimpleNamespace(pages=[portal, pos])
-        with mock.patch.object(app, "_auto_click_portal_module", mock.AsyncMock()) as click:
-            result = asyncio.run(open_with_clock(lambda: app._auto_open_pos(context, portal)))
+        with mock.patch.object(defontana, "_auto_click_portal_module", mock.AsyncMock()) as click:
+            result = asyncio.run(open_with_clock(lambda: defontana._auto_open_pos(context, portal)))
         self.assertIs(result, pos)
         click.assert_not_awaited()
 
@@ -93,8 +93,8 @@ class PortalNavigationTests(unittest.TestCase):
         pos = page_at("https://tivendoapp.defontana.com/")
         pos.get_by_text.return_value.filter.return_value.count.side_effect = [0, 0, 1]
         context = SimpleNamespace(pages=[portal, pos])
-        with mock.patch.object(app, "_auto_click_portal_module", mock.AsyncMock()) as click:
-            result = asyncio.run(open_with_clock(lambda: app._auto_open_pos(context, portal)))
+        with mock.patch.object(defontana, "_auto_click_portal_module", mock.AsyncMock()) as click:
+            result = asyncio.run(open_with_clock(lambda: defontana._auto_open_pos(context, portal)))
         self.assertIs(result, pos)
         click.assert_not_awaited()
 
@@ -107,8 +107,8 @@ class PortalNavigationTests(unittest.TestCase):
         async def select(_page, _name):
             context.pages.append(pos)
 
-        with mock.patch.object(app, "_auto_click_portal_module", side_effect=select) as click:
-            result = asyncio.run(open_with_clock(lambda: app._auto_open_pos(context, portal)))
+        with mock.patch.object(defontana, "_auto_click_portal_module", side_effect=select) as click:
+            result = asyncio.run(open_with_clock(lambda: defontana._auto_open_pos(context, portal)))
         self.assertIs(result, pos)
         click.assert_awaited_once_with(portal, "Punto de Ventas")
 
@@ -125,8 +125,8 @@ class PortalNavigationTests(unittest.TestCase):
                     if new_tab:
                         context.pages.append(pos)
 
-                with mock.patch.object(app, "_auto_click_portal_module", side_effect=select) as click:
-                    result = asyncio.run(open_with_clock(lambda: app._auto_open_pos(context, portal)))
+                with mock.patch.object(defontana, "_auto_click_portal_module", side_effect=select) as click:
+                    result = asyncio.run(open_with_clock(lambda: defontana._auto_open_pos(context, portal)))
                 self.assertIs(result, pos)
                 click.assert_awaited_once_with(portal, "Punto de Ventas")
 
@@ -141,37 +141,37 @@ class PortalNavigationTests(unittest.TestCase):
             if attempts == 2:
                 portal.url = "https://tivendoapp.defontana.com/"
 
-        with mock.patch.object(app, "_auto_click_portal_module", side_effect=select):
-            result = asyncio.run(open_with_clock(lambda: app._auto_open_pos(context, portal)))
+        with mock.patch.object(defontana, "_auto_click_portal_module", side_effect=select):
+            result = asyncio.run(open_with_clock(lambda: defontana._auto_open_pos(context, portal)))
         self.assertIs(result, portal)
         self.assertEqual(attempts, 2)
 
     def test_un_texto_articulos_en_el_portal_no_confirma_punto_de_ventas(self):
         portal = page_at("https://portal.defontana.com/dashboard", ready=1)
         context = SimpleNamespace(pages=[portal])
-        with mock.patch.object(app, "_auto_click_portal_module", mock.AsyncMock()), \
-             self.assertRaisesRegex(app.AutoDownloadError, "Punto de Ventas"):
-            asyncio.run(open_with_clock(lambda: app._auto_open_pos(context, portal)))
+        with mock.patch.object(defontana, "_auto_click_portal_module", mock.AsyncMock()), \
+             self.assertRaisesRegex(defontana.AutoDownloadError, "Punto de Ventas"):
+            asyncio.run(open_with_clock(lambda: defontana._auto_open_pos(context, portal)))
 
     def test_tampoco_confirma_punto_de_ventas_si_abre_erp(self):
         portal = page_at("https://portal.defontana.com/dashboard", ready=1)
-        erp = page_at(app.ERP_DASHBOARD_URL, ready=1)
+        erp = page_at(config.ERP_DASHBOARD_URL, ready=1)
         context = SimpleNamespace(pages=[portal])
 
         async def select(_page, _name):
             if erp not in context.pages:
                 context.pages.append(erp)
 
-        with mock.patch.object(app, "_auto_click_portal_module", side_effect=select), \
-             self.assertRaisesRegex(app.AutoDownloadError, "Punto de Ventas"):
-            asyncio.run(open_with_clock(lambda: app._auto_open_pos(context, portal)))
+        with mock.patch.object(defontana, "_auto_click_portal_module", side_effect=select), \
+             self.assertRaisesRegex(defontana.AutoDownloadError, "Punto de Ventas"):
+            asyncio.run(open_with_clock(lambda: defontana._auto_open_pos(context, portal)))
 
     def test_el_host_correcto_sin_menu_visible_no_basta(self):
         pos = page_at("https://tivendoapp.defontana.com/login")
         context = SimpleNamespace(pages=[pos])
-        with mock.patch.object(app, "_auto_click_portal_module", mock.AsyncMock()), \
-             self.assertRaisesRegex(app.AutoDownloadError, "Punto de Ventas"):
-            asyncio.run(open_with_clock(lambda: app._auto_open_pos(context, pos)))
+        with mock.patch.object(defontana, "_auto_click_portal_module", mock.AsyncMock()), \
+             self.assertRaisesRegex(defontana.AutoDownloadError, "Punto de Ventas"):
+            asyncio.run(open_with_clock(lambda: defontana._auto_open_pos(context, pos)))
 
 
 class PosExportNavigationTests(unittest.TestCase):
@@ -204,9 +204,9 @@ class PosExportNavigationTests(unittest.TestCase):
                     yield SimpleNamespace(value=result)
 
                 page.expect_download = expect_download
-                with mock.patch.object(app, "_auto_open_pos_section", mock.AsyncMock()), \
-                     mock.patch.object(app, "_auto_log"):
-                    result = asyncio.run(app._auto_download_from_pos(
+                with mock.patch.object(defontana, "_auto_open_pos_section", mock.AsyncMock()), \
+                     mock.patch.object(defontana, "_auto_log"):
+                    result = asyncio.run(defontana._auto_download_from_pos(
                         page, section, "articulos.xlsx", Path(directory)))
                 self.assertEqual(result.read_bytes(), b"listado correcto")
                 page.goto.assert_awaited_once_with(
@@ -218,10 +218,10 @@ class PosExportNavigationTests(unittest.TestCase):
         page = mock.Mock(url="https://tivendoapp.defontana.com/?token=secreto#/articulos?key=privada")
         page.get_by_role.return_value.all_text_contents = mock.AsyncMock(return_value=[])
         messages = []
-        with mock.patch.object(app, "_auto_retry", mock.AsyncMock(side_effect=TimeoutError("Menú no disponible"))), \
-             mock.patch.object(app, "_auto_log") as log, \
-             self.assertRaisesRegex(app.AutoDownloadError, "Abrir el menú de Artículos"):
-            asyncio.run(app._auto_download_from_pos(
+        with mock.patch.object(defontana, "_auto_retry", mock.AsyncMock(side_effect=TimeoutError("Menú no disponible"))), \
+             mock.patch.object(defontana, "_auto_log") as log, \
+             self.assertRaisesRegex(defontana.AutoDownloadError, "Abrir el menú de Artículos"):
+            asyncio.run(defontana._auto_download_from_pos(
                 page, "Listado de artículos", "articulos.xlsx", Path("."), progress_cb=messages.append))
         self.assertIn("Abrir el menú de Artículos", messages[0])
         records = " ".join(call.args[0] for call in log.call_args_list)

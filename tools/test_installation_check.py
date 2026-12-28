@@ -8,6 +8,7 @@ from types import ModuleType
 from unittest import mock
 
 import buscador_codigos as app
+from buscador import config, storage
 
 
 class InstallationCheckTests(unittest.TestCase):
@@ -17,11 +18,11 @@ class InstallationCheckTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, \
              mock.patch.dict(sys.modules, {"playwright.async_api": module}), \
              mock.patch.object(app, "RootApp", side_effect=AssertionError("No debe abrir ventanas")), \
-             mock.patch.object(app, "load_auto_credentials", side_effect=AssertionError("No debe leer credenciales")), \
+             mock.patch.object(storage, "load_auto_credentials", side_effect=AssertionError("No debe leer credenciales")), \
              mock.patch.object(sys, "argv", ["buscador", "--check-installation", str(Path(directory) / "check.json")]):
             app.main()
             report = json.loads((Path(directory) / "check.json").read_text(encoding="utf-8"))
-        self.assertEqual(report["version"], app.APP_VERSION)
+        self.assertEqual(report["version"], config.APP_VERSION)
         self.assertEqual(report["login_url"], "https://portal.defontana.com/login")
         self.assertEqual(report["excel"], "correcto")
         module.async_playwright.assert_not_called()

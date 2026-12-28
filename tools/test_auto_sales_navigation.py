@@ -11,7 +11,7 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from buscador_codigos import _auto_click_classic_sales_report
+from buscador.defontana import _auto_click_classic_sales_report
 
 
 async def main():

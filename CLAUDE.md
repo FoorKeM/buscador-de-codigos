@@ -10,34 +10,40 @@ A Python 3 desktop app for Mercado House, a Chilean retail/wholesale business. S
 
 UI: `tkinter`/`ttk`. Data: `pandas`, `numpy`, `openpyxl`. Automation: `playwright` (async API).
 
-- **Active file:** `buscador_codigos.py`, about 7,400 lines. `APP_VERSION` near line 108 is the current release (`v176`).
+- **Code:** the `buscador/` package. `buscador_codigos.py` is only the entry point. The version is `APP_VERSION` in `buscador/config.py`.
 - **Launcher:** `launcher.py`, built separately. It downloads the latest GitHub release ZIP into `%LOCALAPPDATA%\BuscadorCodigos\versions\<tag>` and runs it.
 - Historical versions live as git tags/releases (`v138` … `v176`), not as files.
 - `AGENTS.md` holds Codex's instructions and a detailed release and incident log. Read it before touching login, downloads, the launcher or a release.
 
 ---
 
-## Map of `buscador_codigos.py`
+## Map of the code
 
-Line numbers are approximate; use them to jump, then grep.
+| Module | Content |
+|--------|---------|
+| `buscador_codigos.py` | Entry point only: `main` and `check_installation`. PyInstaller builds from it. |
+| `buscador/config.py` | `APP_VERSION`, Defontana URLs, window sizes and **every path** |
+| `buscador/storage.py` | JSON files: preferences, Defontana access, last loads, suppliers |
+| `buscador/text.py` | Shared text/code normalization |
+| `buscador/sources.py` | `DATA_SOURCES`, one reader per source (`READERS`), `read` (always parses) and `load` (cached) |
+| `buscador/cache.py` | Memory + disk cache shared by all sources |
+| `buscador/articles.py` | **The only** article-list reader, article numbering, mass-creation row |
+| `buscador/packs.py`, `price_ranges.py`, `suppliers.py` | Readers of the other three sources |
+| `buscador/search.py` | Search engine (`Catalog`), no UI |
+| `buscador/prices.py`, `pasted.py` | Price/range validation; parsing of what is pasted from Excel |
+| `buscador/defontana.py` | Playwright automation: login, navigation, downloads |
+| `buscador/games.py` | Mini-games opened from «Aburrido» |
+| `buscador/ui/theme.py`, `widgets.py` | Styles; shared dialogs, progress, cell editor, `run_in_background`, `WizardView` |
+| `buscador/ui/app.py` | `RootApp`: shared state, view switching, search loading, source updates |
+| `buscador/ui/home.py`, `search_view.py`, `price_changes.py`, `article_creation.py`, `credentials.py` | One file per screen |
 
-| Lines | Content |
-|-------|---------|
-| 1–250 | Version history docstring, regexes, constants, ttk styles (`_configure_ui`, `_configure_home_ui`), UI helpers (`_paste_text_column`, `_page_heading`, `_wizard_steps`) |
-| 250–440 | `_LOAD_DATA_CACHE`, `SEED_EMPRESAS` (supplier seed) |
-| 444–680 | Paths, prefs, credentials, last-load records, base-DB cache helpers, window geometry |
-| 683–1830 | **Defontana/Tivendo automation**: exceptions, `_auto_log`, browser launch, portal login, POS/ERP navigation, source downloads, supplier category export |
-| 1830–2750 | Supplier persistence, Excel parsing, `load_data`, code parsing, `transform_export`, search engine, packs and price-range loaders |
-| 2747–3320 | Mini-games (`SnakeGame`/`SnakePanel`, `MemoryPanel`, `PongRound`, `InvadersRound`, `ArcadeActionPanel`, `GamesWindow`) opened from the home screen's «Aburrido» button |
-| 3323 | `StartView` — home screen |
-| 3534 | `SearchView` — code search |
-| 4518 | `AutoBuildDBWindow` — Excel→base conversion progress dialog |
-| 4622 | `RootApp` — root window, shared state, source updates, view switching |
-| 5165–5243 | Price helpers (`clean_price`, `normalizar_cantidad_rango`, `preparar_fila_precio`) |
-| 5243 | `TivendoWindow` — mass price change wizard |
-| 6199–6316 | Article-numbering helpers |
-| 6316 | `TivendoIngresoMasivoArticulosWindow` — mass article creation wizard |
-| 7391 | `check_installation`, `main` |
+Rules that keep it tidy:
+
+- `ui/` depends on the data modules, never the reverse. Data modules do not import `tkinter`.
+- Use module access for shared state (`config.PREF_PATH`, `storage.load_prefs()`), not `from … import NAME`: tests patch it at the owning module.
+- Before writing a helper, check `text.py`, `widgets.py` and `sources.py`. Do not add a second reader, cache, dialog or progress window.
+- When a reader returns something different, raise its number in `cache.VERSIONS`.
+- Do not name an attribute like a tkinter internal one (`_name`, `_root`, `_w`…).
 
 ---
 
@@ -45,66 +51,58 @@ Line numbers are approximate; use them to jump, then grep.
 
 ```
 RootApp (tk.Tk)
-├── StartView        — 3 tasks + «Datos cargados» (4 data sources)
-├── SearchView       — product code search
-├── TivendoWindow    — (ttk.Frame) mass price changes wizard
-├── TivendoIngresoMasivoArticulosWindow — (ttk.Frame) mass article creation wizard
-├── AutoBuildDBWindow — (Toplevel) Excel→base transform progress
-└── GamesWindow      — (Toplevel) mini-games
+├── StartView             — 3 tasks + «Datos cargados» (4 data sources)
+├── SearchView            — product code search
+├── PriceChangesView      — (WizardView) mass price changes
+├── ArticleCreationView   — (WizardView) mass article creation
+├── ProgressDialog / UpdateDialog — loading and download progress
+└── GamesWindow           — mini-games
 ```
 
-Views are swapped by destroying the current frame (`RootApp._clear`) and creating the next one in the same root window. `RootApp` holds the shared state: the article list path, loaded DataFrames, packs and ranges, and window geometry.
+`RootApp` swaps views by destroying the current frame and creating the next one. It holds `source_paths` (file in use for articles, packs and prices) and the prepared search catalog; the parsed data lives in `cache.py`.
 
 ### StartView
 - Tasks: **Buscar códigos**, **Cambios masivos de precios**, **Ingreso masivo de artículos**.
-- «Datos cargados» lists the four `DATA_SOURCES` (`articulos`, `packs`, `precios`, `proveedores`). Each has its date, «Elegir archivo» (manual file) and «Actualizar» (automatic download).
-- Checkboxes select sources for «Actualizar todos los datos». A batch uses one browser session, applies each successful source independently and can be cancelled.
-- «⚙ Configuración» edits the Defontana access used by downloads.
+- «Datos cargados» lists the four `DATA_SOURCES`. Each has its date, «Elegir archivo» and «Actualizar».
+- «Actualizar todos los datos» uses one browser session, applies each successful source independently (`RootApp.run_source_job`) and can be cancelled.
+- «⚙ Configuración» edits the Defontana access.
 
 ### SearchView
-- Multi-code input (one per line or comma-separated).
-- Options: exact match, barcode, Tivendo code (`identificador`), pack code (with fallback to pack matches).
-- Supplier combobox with live filtering (`_filter_combobox_choices`).
-- Results in a `ttk.Treeview` with packs and price-range columns and an inline packs accordion.
-- Copy barcodes, names and not-found codes; CSV export; right-click menu.
-- Ranking comes from `_score_results` (exact > starts-with > token > contains in code > name > barcode), with an inverted index (`_build_search_index`) and difflib suggestions (`_find_fuzzy_suggestions`).
+- Multi-code input, one per line. Options: exact match, barcode, Tivendo code, pack code.
+- `Catalog.search` ranks matches with the constants at the top of `search.py`. An exact article always wins over a pack; the supplier filter applies to every step.
+- At most 500 rows, trimmed only from the codes with most matches so that every code shows up.
+- Window shortcuts are bound on entry and removed in `destroy`.
 
-### TivendoWindow — mass price changes
-- **A:** uses the saved article list. Entering the wizard never downloads anything.
-- **B:** independent single-column paste boxes, centered, sharing one vertical scrollbar:
-  - columns: Barras internas | Rango inicial 1 | Rango final 1 | Precios 1;
-  - optional range 2: Rango inicial 2 | Rango final 2 | Precios 2;
+### PriceChangesView
+- **1:** uses the saved article list. Entering the wizard never downloads anything.
+- **2:** independent single-column paste boxes with one shared vertical scrollbar:
+  - Barras internas | Rango inicial 1 | Rango final 1 | Precios 1, and optional range 2;
   - range 1 is always required; quantities are > 0 and ≤ 1000 (`0,001` allowed);
   - Ctrl+V pastes from the cursor row and keeps empty rows; Enter moves down; Ctrl+A selects the column;
   - multi-column clipboard content is rejected. There is deliberately no whole-table paste.
-- **C:** editable preview, then export of the Tivendo Excel with exactly 7 columns: `Código, RangoInicial1, RangoFinal1, Precio1, RangoInicial2, RangoFinal2, Precio2`.
+- **3:** editable preview (`rows` is the source of truth, the table only shows it), then export of the Tivendo Excel with exactly 7 columns: `COLUMNAS_TIVENDO`.
 
-### TivendoIngresoMasivoArticulosWindow — mass article creation
-- **Step 1:** initial identifier (e.g. `A020267`) and supplier.
-- **Step 2:** paste Nombre, Precio, CodBarraInt and CodBarraExt.
-- **Step 3:** preview and generate the Excel.
-- Codes are validated against the catalog and auto-incremented with `incrementar_codigo_identificador`, `buscar_siguiente_codigo_disponible` and `calcular_secuencia_articulos`.
+### ArticleCreationView
+- **1:** article list, initial code (A + 6 digits) and optional category.
+- **2:** paste Nombre, Precio, Barra interna and Cód. proveedor (a whole table is allowed here).
+- **3:** editable preview and Excel with `COLUMNAS_INGRESO`. Tivendo requires at least two rows.
 
 ---
 
 ## Data loading and caches
 
-`load_data(path)` resolves the article list in this order: in-memory `_LOAD_DATA_CACHE` → disk pickle and meta, keyed by path and mtime → reading Excel/CSV and normalizing it. It adds helper columns (`_codigo_lc`, `_codigo_ws`, `_nombre_lc`, `_codigo_tokens`, `_codigo_tokens_norm`, …).
-
-Packs and price ranges use `_load_cached_side_data` with their own pkl and meta pairs.
+`sources.load(key, path)` returns the parsed file: memory → disk pickle → reading it. The key is path, mtime, size and `cache.VERSIONS`. A valid download is stored in the cache when applied, so it is never read twice.
 
 | File | Location | Purpose |
 |------|----------|---------|
-| `buscador_prefs.json` | app dir (`HERE`) | last dir, geometry, search options |
+| `buscador_prefs.json` | `APP_DATA_DIR` (legacy fallback: app dir) | last dir, geometry, selected sources |
 | `empresas.json` | `APP_DATA_DIR` (legacy fallback: app dir) | suppliers `{"id": "name"}` |
 | `credenciales_auto.json` | `APP_DATA_DIR` | Defontana user/password (**plain text**) |
 | `ultima_carga_automatica.json` | `APP_DATA_DIR` | per-source file and date of last load |
 | `auto_downloads/`, `diagnosticos_auto/` | `APP_DATA_DIR` | downloaded sources, automation logs |
-| `base_codigos_cache.pkl` + `_meta.json` | `CACHE_DIR` | article DataFrame |
-| `packs_cache.*`, `ranges_cache.*` | `CACHE_DIR` | packs and ranges |
-| `bases_generadas/MH_TMP_BASE_<stem>.xlsx` | `CACHE_DIR` | output of `AutoBuildDBWindow` |
+| `fuente_<source>.pkl` | `CACHE_DIR` | cached articles, packs and prices |
 
-`APP_DATA_DIR` = `%LOCALAPPDATA%\BuscadorCodigos`; `CACHE_DIR` = `APP_DATA_DIR\.cache`.
+`APP_DATA_DIR` = `%LOCALAPPDATA%\BuscadorCodigos`; `CACHE_DIR` = `APP_DATA_DIR\.cache`. The files `base_codigos_cache*`, `packs_cache*`, `ranges_cache*` and `bases_generadas/` belong to v176 and earlier.
 
 ---
 
@@ -120,29 +118,31 @@ Packs and price ranges use `_load_cached_side_data` with their own pkl and meta 
 
 ## Threading
 
-Heavy I/O (Excel loads, DB build, Playwright downloads) runs in `threading.Thread(daemon=True)`; Playwright runs its own asyncio loop there. Results return to the UI with `root.after(0, callback)`. **Never touch tkinter widgets from a worker thread.**
+Heavy work goes through `widgets.run_in_background(widget, work, done)`: `work` runs in a thread and `done(result, error)` runs in the UI. **Never touch tkinter widgets from `work`.** Playwright runs its own asyncio loop there.
 
 ---
 
 ## Tests
 
-Use the build venv (`build/venv-v176/Scripts/python.exe`, Python 3.13.17); plain `python` may lack the dependencies. The headless suite takes about 6 s and opens no windows, browsers or network connections:
+Use the build venv (`build/venv-v176/Scripts/python.exe`, Python 3.13.17); plain `python` may lack the dependencies. `tools/__init__.py` points `LOCALAPPDATA` to a temporary folder, so tests never touch the user's data. They use hidden windows and no browser or network:
 
 ```
-python -m unittest tools.test_price_ranges_paste tools.test_price_changes tools.test_bulk_workflows.SecuenciaTests tools.test_bulk_workflows.DescargaTests tools.test_defontana_login tools.test_source_navigation tools.test_source_update_control tools.test_launcher tools.test_snake_game tools.test_provider_sync tools.test_credentials_settings tools.test_installation_check
+python -m unittest tools.test_search tools.test_price_ranges_paste tools.test_price_changes tools.test_bulk_workflows.SecuenciaTests tools.test_bulk_workflows.DescargaTests tools.test_defontana_login tools.test_defontana_portal tools.test_source_navigation tools.test_source_update_control tools.test_launcher tools.test_snake_game tools.test_provider_sync tools.test_credentials_settings tools.test_installation_check
 ```
 
-- `tools.test_bulk_workflows.InterfazTests` opens windows. Run it only for a visual check.
-- `tools.test_auto_source_browser` and `tools.test_auto_defontana_login_browser` use an isolated headless browser with all requests intercepted (no network, no credentials).
+It takes about 40 s; run several modules in parallel processes to finish sooner.
+
+- `tools.test_bulk_workflows.InterfazTests` opens windows off screen to check sizes and visibility.
+- `python -m tools.test_auto_source_browser`, `tools.test_auto_defontana_login_browser` and `tools.test_auto_sales_navigation` use an isolated headless Edge with all requests intercepted (no network, no credentials).
 - Run `tools.test_launcher` before any change to `launcher.py`.
 
 ---
 
 ## Build and release
 
-- Each version has a `BuscadorCodigos-vNNN.spec`. It is a PyInstaller **onedir** build (exe + `_internal/`), zipped for the GitHub release. `BuscadorCodigosLauncher.spec` builds the launcher.
+- Each version has a `BuscadorCodigos-vNNN.spec`; only the current one is kept (older ones are in the Git history). It is a PyInstaller **onedir** build (exe + `_internal/`), zipped for the GitHub release. `BuscadorCodigosLauncher.spec` builds the launcher.
 - v176 builds from `build/venv-v176` with hashes pinned in `requirements-build-v176.lock`; see `docs/compilacion-v176.md`.
-- `tools/prepare_vNNN_release.py` and `tools/publish_vNNN_release.py` are per-release scripts.
+- `tools/prepare_vNNN_release.py` and `tools/publish_vNNN_release.py` are per-release scripts. The v176 ones compare only `buscador_codigos.py` with the packaged code: **the v177 ones must also compare every module of `buscador/`.**
 - `--check-installation <new.json>` verifies the packaged imports and an Excel round trip without UI, network or credentials.
 - Before publishing:
   - test the real ZIP with launcher 1.0 and 1.1, both with an existing installation and with none;
@@ -193,8 +193,6 @@ The user alternates between Claude Code and Codex on this same project. **`origi
 
 ## What NOT to do
 
-- Don't read the whole source file each session. Use the map above, grep, and read only the relevant ranges.
-- Don't create `buscador_codigos_vNN.py` copies; use tags/releases.
-- Keep each cache's `.pkl` and `_meta.json` in sync.
-- `ConvertView` and `ProvidersView` were removed. Conversion lives in `AutoBuildDBWindow`/`transform_export`, and suppliers are managed through the «Proveedores» data source.
-- When bumping the version, update `APP_VERSION`, add the new `.spec`, and keep `README.md` / `AGENTS.md` consistent.
+- Don't read the whole project each session. Use the map above, grep, and read only what you need.
+- Don't put code back into `buscador_codigos.py` or create `buscador_codigos_vNN.py` copies; use tags/releases.
+- When bumping the version, update `APP_VERSION` in `buscador/config.py`, add the new `.spec`, and keep `README.md` / `AGENTS.md` consistent.

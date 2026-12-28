@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright
 
-import buscador_codigos as app
+from buscador import defontana
 
 
 FORM = '''<!doctype html><meta charset="utf-8"><h1>Inicio de sesión</h1>
@@ -36,7 +36,7 @@ FORM = '''<!doctype html><meta charset="utf-8"><h1>Inicio de sesión</h1>
 
 
 async def main():
-    real_wait = app._auto_wait_defontana_login
+    real_wait = defontana._auto_wait_defontana_login
 
     async def wait_result(page):
         return await real_wait(page, timeout=3)
@@ -76,20 +76,20 @@ async def main():
                 await context.route("**/*", serve)
                 page = await context.new_page()
                 error = None
-                with mock.patch.object(app, "_auto_wait_defontana_login", side_effect=wait_result), \
-                     mock.patch.object(app, "_auto_log", side_effect=logs.append):
+                with mock.patch.object(defontana, "_auto_wait_defontana_login", side_effect=wait_result), \
+                     mock.patch.object(defontana, "_auto_log", side_effect=logs.append):
                     try:
-                        await app._auto_retry("acceso simulado", lambda: app._auto_login_defontana(
+                        await defontana._auto_retry("acceso simulado", lambda: defontana._auto_login_defontana(
                             page, "prueba@example.invalid", "clave-ficticia"), attempts=3)
-                    except app.AutoDownloadError as exc:
+                    except defontana.AutoDownloadError as exc:
                         error = exc
                 if mode in ("success", "reused"):
                     assert error is None, (mode, str(error), page.url, await page.locator("body").inner_text())
                     assert urlsplit(page.url).path == "/dashboard"
                 elif mode == "rejected":
-                    assert isinstance(error, app.TivendoLoginError), (mode, error)
+                    assert isinstance(error, defontana.TivendoLoginError), (mode, error)
                 else:
-                    assert isinstance(error, app.DefontanaLoginUnconfirmed), (mode, error)
+                    assert isinstance(error, defontana.DefontanaLoginUnconfirmed), (mode, error)
                 assert len(submissions) == (0 if mode == "reused" else 1), (mode, len(submissions))
                 assert not unexpected, unexpected
                 if submissions:

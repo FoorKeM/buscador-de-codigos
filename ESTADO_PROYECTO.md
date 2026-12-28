@@ -9,16 +9,19 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 ## Ahora mismo
 
 - **Versión publicada:** v176 (release en GitHub del 2026-11-20). Es la que reciben los equipos mediante el lanzador.
-- **Versión en el código (`APP_VERSION`):** v176
+- **Versión en el código (`APP_VERSION`):** v176, con una reorganización completa **todavía sin publicar**
 - **En curso:** nada.
-- **Próximo paso acordado:** el usuario elegirá la primera mejora.
+- **Próximo paso:** que el usuario pruebe el programa y decida si se compila y publica como v177.
 
 ## Pendientes e ideas
 
 Se agregan aquí y se quitan cuando estén hechos o descartados.
 
 - [ ] Las credenciales de Defontana se guardan en texto plano (`credenciales_auto.json`). Posible mejora.
-- [ ] La raíz del repositorio tiene unos 80 `.spec` de versiones antiguas. Se podría ordenar.
+- [ ] Publicar la reorganización como v177. Los scripts de publicación deben comparar también la carpeta `buscador/` con el ejecutable.
+- [ ] Quedan en el PC unos 60 `.spec`, compilaciones viejas en `dist/` y scripts de ventas que no están en Git. Borrarlos requiere confirmación del usuario.
+- [ ] Las descargas antiguas ocupan unos 628 MB en `%LOCALAPPDATA%\BuscadorCodigos\auto_downloads`, y `.cache` guarda bases de versiones anteriores. Decidir si el programa debe conservar solo las últimas.
+- [ ] En cambios de precios, si hay un filtro activo se exportan solo las filas visibles (siempre fue así). Confirmar con el usuario si es lo que quiere.
 - [ ] Probar el login real con la cuenta de Defontana sigue pendiente; requiere autorización explícita del usuario.
 
 ## Avisos importantes
@@ -40,7 +43,23 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 - Pendiente / siguiente paso
 ```
 
-### 2026-12-01 · Claude · (este commit)
+### 2026-12-28 · Claude · (este commit)
+- Auditoría completa. `buscador_codigos.py` (7.423 líneas en un solo archivo) pasó a ser el paquete `buscador/`: un módulo por tema y una pantalla por archivo, con 5.463 líneas en total. El archivo original queda solo como punto de entrada.
+- Se quitó el código que ya no se usaba y se unificó lo repetido: el listado se leía de tres formas distintas, había tres cachés, tres ventanas de progreso y dos editores de celdas. Ahora hay uno de cada uno.
+- Velocidad con los datos reales (23.000 artículos), antes y después: abrir el buscador por primera vez, 24–26 s y 3–5 s; lista de 190 códigos, 7–10 s y 0,2 s; la misma lista por parecidos, 20–27 s y 0,3 s.
+- Errores corregidos:
+  - el buscador perdía los 4 primeros artículos del listado;
+  - Enter, Ctrl+S y Ctrl+L seguían activos al salir del buscador;
+  - los cambios hechos en la revisión de precios se perdían al filtrar;
+  - un código muy repetido («SIN ITEM») ocultaba los demás resultados de la lista;
+  - la pregunta por un código existente aparecía dos veces;
+  - las preferencias se perdían al cambiar de versión.
+- El CSV del buscador conserva solo columnas útiles; antes incluía columnas internas del programa.
+- Se quitaron de Git los `.spec` y scripts de publicación anteriores a v176; siguen en el historial.
+- Pruebas: 147 correctas, más las del navegador aislado. Además se compararon 344 búsquedas, los Excel exportados y las pantallas con la versión anterior: solo cambian los puntos anteriores y el orden entre resultados de igual relevancia.
+- Pendiente: no se compiló el `.exe` ni se probó una descarga real de Defontana con este código.
+
+### 2026-12-01 · Claude · 576d06e
 - Se creó este archivo para que ambos agentes sepan en qué va el proyecto al sincronizar.
 - Pruebas: no aplica (solo documentación).
 - Siguiente paso: el usuario elegirá la primera mejora.

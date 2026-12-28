@@ -2,8 +2,8 @@
 import unittest
 from unittest import mock
 
-import buscador_codigos as app
-from buscador_codigos import InvadersRound, PongRound, SnakeGame
+from buscador import games
+from buscador.games import InvadersRound, PongRound, SnakeGame
 
 
 class SnakeGameTests(unittest.TestCase):
@@ -99,9 +99,9 @@ class ArcadeGameTests(unittest.TestCase):
         self.assertEqual(game.shots, [])
 
     def test_salir_cancela_el_temporizador_de_los_juegos_activos(self):
-        for panel_class, timer in ((app.SnakePanel, "_tick_id"), (app.ArcadeActionPanel, "_tick_id"),
-                                   (app.MemoryPanel, "_hide_id")):
-            with self.subTest(panel=panel_class.__name__), mock.patch.object(app.ttk.Frame, "destroy", autospec=True) as destroy:
+        for panel_class, timer in ((games.SnakePanel, "_tick_id"), (games.ArcadeActionPanel, "_tick_id"),
+                                   (games.MemoryPanel, "_hide_id")):
+            with self.subTest(panel=panel_class.__name__), mock.patch.object(games.ttk.Frame, "destroy", autospec=True) as destroy:
                 panel = object.__new__(panel_class)
                 setattr(panel, timer, "after#1")
                 panel.after_cancel = mock.Mock()
