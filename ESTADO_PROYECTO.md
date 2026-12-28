@@ -9,16 +9,16 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 ## Ahora mismo
 
 - **Versión publicada:** v176 (release en GitHub del 2026-11-20). Es la que reciben los equipos mediante el lanzador.
-- **Versión en el código (`APP_VERSION`):** v176, con una reorganización completa **todavía sin publicar**
+- **Versión en el código (`APP_VERSION`):** v177, compilada en el PC del usuario (`dist/BuscadorCodigos-v177`) y **sin publicar**
 - **En curso:** nada.
-- **Próximo paso:** que el usuario pruebe el programa y decida si se compila y publica como v177.
+- **Próximo paso:** que el usuario pruebe la v177, incluida «Actualizar todos los datos», y autorice publicarla.
 
 ## Pendientes e ideas
 
 Se agregan aquí y se quitan cuando estén hechos o descartados.
 
 - [ ] Las credenciales de Defontana se guardan en texto plano (`credenciales_auto.json`). Posible mejora.
-- [ ] Publicar la reorganización como v177. Los scripts de publicación deben comparar también la carpeta `buscador/` con el ejecutable.
+- [ ] Publicar la v177 con el mismo ejecutable probado (`docs/compilacion-v177.md`). Falta crear `tools/publish_v177_release.py` y las notas de la versión.
 - [ ] Quedan en el PC unos 60 `.spec`, compilaciones viejas en `dist/` y scripts de ventas que no están en Git. Borrarlos requiere confirmación del usuario.
 - [ ] Las descargas antiguas ocupan unos 628 MB en `%LOCALAPPDATA%\BuscadorCodigos\auto_downloads`, y `.cache` guarda bases de versiones anteriores. Decidir si el programa debe conservar solo las últimas.
 - [ ] En cambios de precios, si hay un filtro activo se exportan solo las filas visibles (siempre fue así). Confirmar con el usuario si es lo que quiere.
@@ -44,6 +44,12 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 ```
 
 ### 2026-12-28 · Claude · (este commit)
+- Se compiló la v177 local con el entorno verificado de la v176. No se publicó ni se creó etiqueta.
+- `tools/prepare_v177_release.py` compara el ejecutable con todos los módulos de `buscador/`.
+- Pruebas: arranque real con datos temporales, comprobación de instalación, análisis de Defender sin detecciones y paquete probado con los lanzadores 1.0 y 1.1. Detalle en `docs/compilacion-v177.md`.
+- Pendiente: la prueba del usuario y su autorización para publicar.
+
+### 2026-12-28 · Claude · 26d08b6
 - Auditoría completa. `buscador_codigos.py` (7.423 líneas en un solo archivo) pasó a ser el paquete `buscador/`: un módulo por tema y una pantalla por archivo, con 5.463 líneas en total. El archivo original queda solo como punto de entrada.
 - Se quitó el código que ya no se usaba y se unificó lo repetido: el listado se leía de tres formas distintas, había tres cachés, tres ventanas de progreso y dos editores de celdas. Ahora hay uno de cada uno.
 - Velocidad con los datos reales (23.000 artículos), antes y después: abrir el buscador por primera vez, 24–26 s y 3–5 s; lista de 190 códigos, 7–10 s y 0,2 s; la misma lista por parecidos, 20–27 s y 0,3 s.

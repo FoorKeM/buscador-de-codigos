@@ -141,8 +141,8 @@ It takes about 40 s; run several modules in parallel processes to finish sooner.
 ## Build and release
 
 - Each version has a `BuscadorCodigos-vNNN.spec`; only the current one is kept (older ones are in the Git history). It is a PyInstaller **onedir** build (exe + `_internal/`), zipped for the GitHub release. `BuscadorCodigosLauncher.spec` builds the launcher.
-- v176 builds from `build/venv-v176` with hashes pinned in `requirements-build-v176.lock`; see `docs/compilacion-v176.md`.
-- `tools/prepare_vNNN_release.py` and `tools/publish_vNNN_release.py` are per-release scripts. The v176 ones compare only `buscador_codigos.py` with the packaged code: **the v177 ones must also compare every module of `buscador/`.**
+- v176 and v177 build from `build/venv-v176` with hashes pinned in `requirements-build-v176.lock`; see `docs/compilacion-v176.md` and `docs/compilacion-v177.md`.
+- `tools/prepare_vNNN_release.py` and `tools/publish_vNNN_release.py` are per-release scripts. Since v177, the prepare script compares the packaged code with `buscador_codigos.py` and every module of `buscador/`; copy that one for new versions.
 - `--check-installation <new.json>` verifies the packaged imports and an Excel round trip without UI, network or credentials.
 - Before publishing:
   - test the real ZIP with launcher 1.0 and 1.1, both with an existing installation and with none;
