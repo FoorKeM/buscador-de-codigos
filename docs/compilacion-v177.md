@@ -1,4 +1,4 @@
-# Compilación v177 (local, sin publicar)
+# Compilación v177 (publicada el 2026-12-28)
 
 Primera compilación de la reorganización en el paquete `buscador/`.
 Usa el mismo entorno verificado de la v176 (`docs/compilacion-v176.md`): Python 3.13.17, PyInstaller 6.22.3 y las dependencias de `requirements-build-v176.lock`.
@@ -25,4 +25,4 @@ El paquete tiene 1.760 archivos; el de v176 tenía 1.804. La diferencia son 44 b
 
 La compilación vigente es la segunda y está en `dist/v177-correccion/BuscadorCodigos-v177`.
 
-Se publica solo este mismo ejecutable, después de que el usuario lo pruebe y lo autorice. Si se cambia el código, hay que compilar de nuevo y actualizar `EXE_SHA` en `tools/prepare_v177_release.py`.
+El usuario la probó y autorizó publicarla. Se publicó este mismo ejecutable, sin recompilarlo.
