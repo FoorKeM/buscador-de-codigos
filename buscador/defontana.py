@@ -11,6 +11,8 @@ import re
 import shutil
 import sys
 import tempfile
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -82,6 +84,23 @@ async def _auto_wait_light(page, timeout: int = 15000):
 
 async def _auto_pause(seconds: float = 0.2):
     await asyncio.sleep(seconds)
+
+
+_tabs_lock = ContextVar("tabs_lock", default=None)
+
+
+@asynccontextmanager
+async def _auto_tab_turn():
+    """Turno entre los módulos que avanzan a la vez.
+
+    Mientras el navegador abre o cierra una pestaña puede perder un clic hecho en otra.
+    """
+    lock = _tabs_lock.get()
+    if lock is None:
+        yield
+    else:
+        async with lock:
+            yield
 
 
 async def _auto_cancel_on_event(cancel_event, task):
@@ -413,8 +432,9 @@ async def _auto_open_pos_section(pos_page, section_link, menu_text: str = "Artí
     lenta), NO vuelve a hacer clic — es un menú tipo toggle, asi que un
     segundo clic podria CERRARLO de nuevo justo cuando estaba a punto de
     quedar listo."""
-    if await section_link.count() == 0:
-        await pos_page.locator(f"text={menu_text}").first.click()
+    async with _auto_tab_turn():
+        if await section_link.count() == 0:
+            await pos_page.locator(f"text={menu_text}").first.click()
     await section_link.wait_for(state="visible", timeout=timeout)
 
 
@@ -465,7 +485,8 @@ async def _auto_download_from_pos(pos_page, section_name: str, fallback_name: st
             destination = ""
         export = pos_page.get_by_role("button", name="Exportar").filter(visible=True).first
         step("Entrar en la pantalla del listado" if section_name != "Packs" else "Entrar en la pantalla de packs")
-        await section_link.click()
+        async with _auto_tab_turn():
+            await section_link.click()
         try:
             if destination:
                 await pos_page.wait_for_url(destination, timeout=15000)
@@ -482,7 +503,9 @@ async def _auto_download_from_pos(pos_page, section_name: str, fallback_name: st
 
         step("Pulsar Exportar y esperar el archivo")
         async with pos_page.expect_download(timeout=300000) as download_info:
-            await export.click()
+            async with _auto_tab_turn():
+                # Sin esperar la respuesta: el servidor tarda y retendría el turno.
+                await export.click(no_wait_after=True)
         download = await download_info.value
         step("Guardar el archivo descargado")
         file_name = download.suggested_filename or fallback_name
@@ -817,7 +840,13 @@ async def _auto_wait_price_export_download(erp_page, rframe, *, progress_cb=None
     erp_page.on("popup", on_popup)
     try:
         report("Precios · Pulsar Exportar y esperar el archivo…")
-        await export_locator.click(force=True)
+        async with _auto_tab_turn():
+            await export_locator.click(force=True, no_wait_after=True)
+            deadline = asyncio.get_running_loop().time() + 5
+            while not popups and not received.done() and asyncio.get_running_loop().time() < deadline:
+                await _auto_pause(0.05)
+            if popups and not popups[0].is_closed():
+                await _auto_wait_light(popups[0], timeout=2000)
         try:
             download = await asyncio.wait_for(received, timeout=90)
         except asyncio.TimeoutError as exc:
@@ -839,7 +868,8 @@ async def _auto_wait_price_export_download(erp_page, rframe, *, progress_cb=None
             if not task.done():
                 task.cancel()
         await asyncio.gather(*confirmations, return_exceptions=True)
-        await asyncio.gather(*(popup.close() for popup in popups), return_exceptions=True)
+        async with _auto_tab_turn():
+            await asyncio.gather(*(popup.close() for popup in popups), return_exceptions=True)
         if not received.done():
             received.cancel()
 
@@ -1090,35 +1120,45 @@ async def _auto_find_category_export(erp_page, route):
 
 async def auto_download_sources(usuario: str, password: str, keys, progress_cb=None, *,
                                 on_start=None, on_result=None, cancel_event=None):
-    """Descarga y valida las fuentes elegidas, en orden y con la misma sesión."""
+    """Descarga y valida las fuentes elegidas con un solo inicio de sesión.
+
+    Punto de Ventas y el ERP avanzan a la vez, cada uno en su pestaña y en orden.
+    """
     def check_cancelled():
         if cancel_event is not None and cancel_event.is_set():
             raise asyncio.CancelledError
 
-    def progress(text):
+    current = {}  # Último aviso de cada módulo: se muestran juntos mientras avanzan a la vez.
+
+    def progress(text, module=None):
         check_cancelled()
         _auto_log(text)
+        if module is None:
+            current.clear()
+        else:
+            current.pop(None, None)
+        current[module] = text
         if progress_cb:
-            progress_cb(text)
+            progress_cb("\n".join(current.values()))
 
     try:
         from playwright.async_api import async_playwright
     except ImportError as exc:
         raise AutoDownloadError("Usa el ejecutable actualizado para descargar los datos automáticamente.") from exc
 
-    async def download(session, key, attempt, folder):
+    async def download(session, key, attempt, folder, progress):
         """Descarga una fuente, la valida y solo entonces la guarda."""
         title = DATA_SOURCES[key].lower()
         report = lambda text: progress(f"Intento {attempt} de 3 · {text}")
         if key in {"articulos", "packs"}:
-            pos = await session.pos()
+            pos = await session.pos(progress)
             progress(f"Descargando {title} (intento {attempt} de 3)…")
             section = "Packs" if key == "packs" else "Listado de artículos"
             source = await _auto_download_from_pos(pos, section, f"{key}.xlsx", folder, progress_cb=report)
         else:
             if key == "proveedores" and session.provider_error is not None:
                 raise session.provider_error
-            erp = await session.erp()
+            erp = await session.erp(progress)
             if key == "proveedores":
                 suppliers = await _auto_download_provider_categories(erp, folder, report)
                 check_cancelled()
@@ -1127,10 +1167,35 @@ async def auto_download_sources(usuario: str, password: str, keys, progress_cb=N
             source = await _auto_download_price_ranges(erp, folder, progress_cb=report)
         check_cancelled()
         progress(f"Comprobando el Excel de {title}…")
-        parsed = sources.read(key, source)
+        parsed = await _auto_read_source(key, source)
         check_cancelled()
         progress(f"Guardando {title}…")
         return _save_downloaded_source(key, source), parsed
+
+    async def download_module(session, module, module_keys, staging):
+        report = lambda text: progress(text, module)
+        for key in module_keys:
+            check_cancelled()
+            if on_start:
+                on_start(key)
+            for attempt in range(1, 4):
+                try:
+                    with tempfile.TemporaryDirectory(prefix=f"{key}-", dir=staging) as folder:
+                        result = await download(session, key, attempt, Path(folder), report)
+                except Exception as exc:
+                    _auto_log(f"{DATA_SOURCES[key]}: intento {attempt} de 3 fallido. {exc}")
+                    if attempt == 3:
+                        errors[key] = exc
+                        report(f"{DATA_SOURCES[key]}: falló después de 3 intentos.")
+                    else:
+                        report(f"{DATA_SOURCES[key]}: Falló. Reintentando… (intento {attempt + 1} de 3)")
+                        await _auto_pause(2)
+                else:
+                    loaded[key] = result
+                    break
+            if on_result:
+                on_result(key, loaded.get(key), errors.get(key))
+        current.pop(module, None)
 
     loaded, errors = {}, {}
     watcher = (asyncio.create_task(_auto_cancel_on_event(cancel_event, asyncio.current_task()))
@@ -1147,7 +1212,7 @@ async def auto_download_sources(usuario: str, password: str, keys, progress_cb=N
                     await _auto_retry("iniciar sesión en Defontana",
                                       lambda: _auto_login_defontana(page, usuario, password),
                                       attempts=3, wait=2, progress_cb=progress)
-                    session = _Session(context, page, progress)
+                    session = _Session(context, page)
                     try:
                         await _auto_ensure_mercado_house(page, usuario, password,
                                                          require_confirmation="proveedores" in keys)
@@ -1159,27 +1224,13 @@ async def auto_download_sources(usuario: str, password: str, keys, progress_cb=N
                         await _auto_ensure_mercado_house(page, usuario, password)
                         session.provider_error = exc
 
-                    for key in keys:
-                        check_cancelled()
-                        if on_start:
-                            on_start(key)
-                        for attempt in range(1, 4):
-                            try:
-                                with tempfile.TemporaryDirectory(prefix=f"{key}-", dir=staging) as attempt_folder:
-                                    result = await download(session, key, attempt, Path(attempt_folder))
-                            except Exception as exc:
-                                _auto_log(f"{DATA_SOURCES[key]}: intento {attempt} de 3 fallido. {exc}")
-                                if attempt == 3:
-                                    errors[key] = exc
-                                    progress(f"{DATA_SOURCES[key]}: falló después de 3 intentos.")
-                                else:
-                                    progress(f"{DATA_SOURCES[key]}: Falló. Reintentando… (intento {attempt + 1} de 3)")
-                                    await _auto_pause(2)
-                            else:
-                                loaded[key] = result
-                                break
-                        if on_result:
-                            on_result(key, loaded.get(key), errors.get(key))
+                    modules = [[key for key in keys if key in _POS_SOURCES],
+                               [key for key in keys if key not in _POS_SOURCES]]
+                    _tabs_lock.set(asyncio.Lock())
+                    async with asyncio.TaskGroup() as group:
+                        for index, module_keys in enumerate(modules):
+                            if module_keys:
+                                group.create_task(download_module(session, index, module_keys, staging))
                 finally:
                     try:
                         await browser.close()
@@ -1195,22 +1246,48 @@ async def auto_download_sources(usuario: str, password: str, keys, progress_cb=N
     return loaded, errors
 
 
+_POS_SOURCES = {"articulos", "packs"}
+
+
+async def _auto_read_source(key, path):
+    """Lee el Excel en otro hilo para no detener la descarga del otro módulo."""
+    reading = asyncio.ensure_future(asyncio.to_thread(sources.read, key, path))
+    try:
+        return await asyncio.shield(reading)
+    except asyncio.CancelledError:
+        await asyncio.wait({reading})  # Windows no deja borrar el archivo mientras se lee.
+        raise
+
+
 class _Session:
     """Pestañas ya abiertas de una actualización; cada módulo se abre una sola vez."""
-    def __init__(self, context, page, progress):
-        self.context, self.page, self.progress = context, page, progress
+    def __init__(self, context, page):
+        self.context, self.page = context, page
         self.provider_error = None
         self._pos = self._erp = None
 
-    async def pos(self):
-        if self._pos is None:
-            self.progress("Abriendo Punto de Ventas…")
-            self._pos = await _auto_open_pos(self.context, self.page)
+    async def _portal_page(self):
+        """Pestaña del portal; otra nueva si un módulo se abrió en la misma y la está usando."""
+        if self.page in (self._pos, self._erp):
+            self.page = await self.context.new_page()
+            await self.page.goto(urljoin(config.DEFONTANA_LOGIN_URL, "/dashboard"),
+                                 wait_until="domcontentloaded", timeout=30000)
+        return self.page
+
+    async def pos(self, progress):
+        async with _auto_tab_turn():
+            if self._pos is None:
+                progress("Abriendo Punto de Ventas…")
+                self._pos = await _auto_open_pos(self.context, await self._portal_page())
         return self._pos
 
-    async def erp(self):
-        if self._erp is None:
-            self.progress("Abriendo ERP Digital de Defontana…")
-            self._erp = await _auto_open_erp(self.context, self.page)
+    async def erp(self, progress):
+        opened = False
+        async with _auto_tab_turn():
+            if self._erp is None:
+                progress("Abriendo ERP Digital de Defontana…")
+                self._erp = await _auto_open_erp(self.context, await self._portal_page())
+                opened = True
+        if opened:
             await _auto_wait_erp_home(self._erp)
         return self._erp

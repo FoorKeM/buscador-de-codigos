@@ -7,8 +7,8 @@ Mismo entorno y comando que la v177 (`docs/compilacion-v177.md`), con `BuscadorC
 - El código del ejecutable coincide con `buscador_codigos.py` y todos los módulos de `buscador/`.
 - `--check-installation`: salida 0. Análisis de Defender: ninguna detección, lo que no garantiza su comportamiento posterior.
 - ZIP comprobado con los lanzadores 1.0 y 1.1, desde la v177 y sin instalación previa.
-- Segunda compilación: incluye las mejoras de Proveedores y de Precios.
+- Tercera compilación: incluye las mejoras de Proveedores y Precios, y las descargas a la vez.
 - Las descargas reales de Precios y Proveedores están pendientes de la prueba del usuario.
 
-- SHA-256 del ejecutable: `504bdd1c51bbed6f614ca0cec55adb05cc28e8a408fcf5b07775543a9b886ae2`
-- SHA-256 del ZIP: `d9e25d35e333cae872827813b951b9d62fb113fa8dda20fde8961b629f9d9e5a`
+- SHA-256 del ejecutable: `bd560d9a5c92746c8fd753a81ba7c105d2db5a0c96ede2e65271f2452839a8dd`
+- SHA-256 del ZIP: `954ed4c0ffa0bb35f1dc33c407385bdc48525f6ffee75707944be3cd44d30ca6`

@@ -111,6 +111,7 @@ RootApp (tk.Tk)
 - Login goes through `DEFONTANA_LOGIN_URL` (`https://portal.defontana.com/login`). **Never restore the old Tivendo login URL.**
 - **Never run a real-account login** or read the saved credentials for testing, unless the user explicitly authorizes it. Test with mocks or the offline headless-browser tests.
 - An unconfirmed result after «Confirmar», or an account-verification screen, stops retries without clearing the saved password. Only an explicit rejection raises `TivendoLoginError`; the name is historical.
+- Punto de Ventas and the ERP download at the same time, each in its own tab (`download_module`). Wrap any click or tab opening/closing that can overlap with the other module in `_auto_tab_turn()`: the browser loses clicks while another tab opens. Never hold that turn while waiting for a file.
 - Reuse already-open pages and sessions. Register download listeners before clicking Exportar. Clean up listeners and tasks on success, error and cancellation.
 - Never replace existing data with an invalid downloaded workbook.
 - The ERP redirects to `/PaginaNoEncontrada` any screen missing from the menu of that user. Suppliers therefore try every route in `ERP_ARTICULOS_RUTAS` plus the «Artículos» links of the menu. It also goes back to `#/Home` by itself shortly after starting, discarding the screen just opened: `_auto_wait_erp_home` waits for it and `_auto_keep_erp_route` opens the screen again. Open ERP screens by route, not through the menu: its texts repeat (for example «Lista de Precios») and get covered.
@@ -134,7 +135,7 @@ python -m unittest tools.test_search tools.test_price_ranges_paste tools.test_pr
 It takes about 40 s; run several modules in parallel processes to finish sooner.
 
 - `tools.test_bulk_workflows.InterfazTests` opens windows off screen to check sizes and visibility.
-- `python -m tools.test_auto_source_browser`, `tools.test_auto_defontana_login_browser` and `tools.test_auto_sales_navigation` use an isolated headless Edge with all requests intercepted (no network, no credentials).
+- `python -m tools.test_auto_parallel_browser` (full update), `tools.test_auto_source_browser`, `tools.test_auto_defontana_login_browser` and `tools.test_auto_sales_navigation` use an isolated headless Edge with all requests intercepted (no network, no credentials).
 - Run `tools.test_launcher` before any change to `launcher.py`.
 
 ---

@@ -43,6 +43,14 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 ```
 
 ### 2026-12-28 · Claude · (este commit)
+- «Actualizar todos los datos» descarga a la vez Punto de Ventas (artículos y packs) y ERP (precios y proveedores), con un solo inicio de sesión. Artículos y packs no tenían esperas perdidas: su tiempo es lo que Tivendo demora en generar el Excel.
+- `_auto_tab_turn`: el navegador puede perder un clic mientras otra pestaña se abre o se cierra (medido: 14 de 22 en una corrida). Los clics de Punto de Ventas esperan su turno; las descargas siguen a la vez.
+- Los Excel se leen en otro hilo. El panel muestra una línea por módulo.
+- Prueba nueva: `python -m tools.test_auto_parallel_browser` (portal, Punto de Ventas y ERP simulados; pestañas nuevas o la misma, ERP caído y cancelación).
+- Pruebas: 150 correctas; navegador aislado correcto; 16 repeticiones seguidas sin clics perdidos. En la simulación baja de 16 a 13 s.
+- Se recompiló la v178 local. El usuario probó antes **solo Proveedores** con la v178 (20 s en total; antes 86 s). **Faltan con la cuenta real:** Precios por su dirección y la actualización completa a la vez.
+
+### 2026-12-28 · Claude · 8dc1158
 - Precios más rápido. En todas las actualizaciones revisadas (14 al 28-12-2026) perdía unos 36 s: el programa confundía el texto «Lista de Precios» del menú con la pestaña del informe, y además el ERP volvía a su inicio.
 - Ahora se abre el informe por su dirección (`ERP_LISTA_PRECIOS_RUTA`). El camino por el menú queda como respaldo.
 - Al abrir el ERP se espera una vez a que termine el regreso a `#/Home` (8 s como máximo). El registro anota «ERP Digital listo tras X s».

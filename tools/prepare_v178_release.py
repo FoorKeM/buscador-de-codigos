@@ -14,7 +14,7 @@ from PyInstaller.archive.readers import CArchiveReader
 
 ROOT = Path(__file__).resolve().parents[1]
 TAG = "v178"
-EXE_SHA = "504bdd1c51bbed6f614ca0cec55adb05cc28e8a408fcf5b07775543a9b886ae2"
+EXE_SHA = "bd560d9a5c92746c8fd753a81ba7c105d2db5a0c96ede2e65271f2452839a8dd"
 
 
 def digest(path):

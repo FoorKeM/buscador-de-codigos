@@ -194,10 +194,12 @@ class ProviderSyncTests(unittest.TestCase):
                     "test", "test", tuple(DATA_SOURCES),
                     on_start=lambda key: events.append((key, "inicio")),
                     on_result=lambda key, data, error: events.append((key, "error" if error else "listo"))))
-            self.assertEqual(events, [("articulos", "inicio"), ("articulos", "listo"),
-                                      ("packs", "inicio"), ("packs", "error"),
-                                      ("precios", "inicio"), ("precios", "listo"),
-                                      ("proveedores", "inicio"), ("proveedores", "listo")])
+            # Punto de Ventas y ERP se intercalan, pero cada uno conserva su orden.
+            self.assertEqual([event for event in events if event[0] in ("articulos", "packs")],
+                             [("articulos", "inicio"), ("articulos", "listo"), ("packs", "inicio"), ("packs", "error")])
+            self.assertEqual([event for event in events if event[0] in ("precios", "proveedores")],
+                             [("precios", "inicio"), ("precios", "listo"), ("proveedores", "inicio"), ("proveedores", "listo")])
+            self.assertEqual(len(events), 8)
             self.assertEqual(set(loaded), {"articulos", "precios", "proveedores"})
             self.assertEqual(set(errors), {"packs"})
             self.assertEqual(loaded["proveedores"], {7: "Proveedor"})

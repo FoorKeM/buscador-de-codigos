@@ -114,13 +114,54 @@ class SourceDownloadControlTests(unittest.TestCase):
             return await self.write_export(*args, **kwargs)
 
         self.download.side_effect = cancel_packs
-        loaded, errors = self.run_download(("articulos", "packs", "precios"))
+        async def wait_prices(*_args, **_kwargs):
+            await asyncio.Event().wait()
+
+        with mock.patch.object(defontana, "_auto_download_price_ranges", side_effect=wait_prices):
+            loaded, errors = self.run_download(("articulos", "packs", "precios"))
         self.assertEqual(set(loaded), {"articulos"})
         self.assertEqual(errors, {})
         self.assertEqual(self.download.await_count, 2)
         self.finished.assert_called_once_with("articulos", loaded["articulos"], None)
         self.browser.close.assert_awaited_once()
         self.assertEqual(list(self.directory.iterdir()), [self.stored])
+
+    def test_punto_de_ventas_y_erp_avanzan_a_la_vez_y_en_orden(self):
+        events, prices_started, packs_done = [], asyncio.Event(), asyncio.Event()
+
+        async def pos(page, section, name, folder, **kwargs):
+            events.append(section)
+            if section == "Listado de artículos":
+                await prices_started.wait()  # Solo termina si precios ya está avanzando.
+            kwargs["progress_cb"](f"{section} · Bajando…")
+            path = await self.write_export(page, section, name, folder)
+            if section == "Packs":
+                packs_done.set()
+            return path
+
+        async def prices(_page, folder, **kwargs):
+            events.append("Precios")
+            kwargs["progress_cb"]("Precios · Bajando…")
+            prices_started.set()
+            await packs_done.wait()
+            return await self.write_export(None, None, "precios.xlsx", folder)
+
+        self.download.side_effect = pos
+        with mock.patch.object(defontana, "_auto_download_price_ranges", side_effect=prices), \
+             mock.patch.object(defontana, "_auto_download_provider_categories", mock.AsyncMock(return_value={7: "Uno"})):
+            loaded, errors = self.run_download(("articulos", "packs", "precios", "proveedores"))
+        self.assertEqual(errors, {})
+        self.assertEqual(set(loaded), {"articulos", "packs", "precios", "proveedores"})
+        self.assertEqual(events, ["Listado de artículos", "Precios", "Packs"])
+        self.assertTrue(any("Packs ·" in text and "Precios ·" in text and "\n" in text for text in self.messages))
+        self.browser.close.assert_awaited_once()
+
+    def test_un_modulo_caido_no_detiene_al_otro(self):
+        with mock.patch.object(defontana, "_auto_open_erp", mock.AsyncMock(side_effect=TimeoutError("ERP caído"))):
+            loaded, errors = self.run_download(("articulos", "packs", "precios", "proveedores"))
+        self.assertEqual(set(loaded), {"articulos", "packs"})
+        self.assertEqual(set(errors), {"precios", "proveedores"})
+        self.assertEqual(self.finished.call_count, 4)
 
     def test_cancelar_durante_la_validacion_impide_guardar_el_archivo(self):
         def cancel_parsing(_path):
