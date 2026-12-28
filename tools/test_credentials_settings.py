@@ -5,26 +5,74 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from buscador import config, storage
+from buscador import config, protection, storage
 from buscador.ui import credentials, widgets
 from buscador.ui.app import RootApp
 
 
 class CredentialStorageTests(unittest.TestCase):
-    def test_conserva_el_formato_anterior_y_la_clave_con_espacios(self):
-        with tempfile.TemporaryDirectory() as directory, \
-             mock.patch.object(config, "AUTO_CREDENTIALS_PATH", Path(directory) / "credenciales_auto.json"):
-            config.AUTO_CREDENTIALS_PATH.write_text(json.dumps(
-                {"usuario": "anterior@example.com", "password": "clave anterior"}), encoding="utf-8")
-            self.assertEqual(storage.load_auto_credentials()["usuario"], "anterior@example.com")
-            self.assertTrue(storage.save_auto_credentials("nuevo@example.com", " clave con espacios "))
-            self.assertEqual(storage.load_auto_credentials(),
-                             {"usuario": "nuevo@example.com", "password": " clave con espacios "})
-            previous = config.AUTO_CREDENTIALS_PATH.read_bytes()
-            with mock.patch.object(storage.os, "replace", side_effect=OSError("Disco no disponible")):
-                self.assertFalse(storage.save_auto_credentials("sin guardar@example.com", "otra clave"))
-            self.assertEqual(config.AUTO_CREDENTIALS_PATH.read_bytes(), previous)
-            self.assertEqual(len(list(Path(directory).iterdir())), 1)
+    """Usa el cifrado real de Windows, solo con contraseñas inventadas y archivos temporales."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "credenciales_auto.json"
+        patch = mock.patch.object(config, "AUTO_CREDENTIALS_PATH", self.path)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def write(self, **data):
+        self.path.write_text(json.dumps(data), encoding="utf-8")
+
+    def test_guarda_cifrada_y_recupera_la_clave_exacta(self):
+        for password in (" clave con espacios ", "ñandú€\"\\漢字", "x" * 500):
+            with self.subTest(password=password[:20]):
+                self.assertTrue(storage.save_auto_credentials("nuevo@example.com", password))
+                text = self.path.read_text(encoding="utf-8")
+                self.assertNotIn(password.strip(), text)
+                self.assertNotIn("password", json.loads(text))
+                self.assertEqual(storage.load_auto_credentials(), {"usuario": "nuevo@example.com", "password": password})
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_cifra_una_sola_vez_la_clave_legible_de_una_version_anterior(self):
+        self.write(usuario="anterior@example.com", password="clave anterior")
+        before = storage.load_auto_credentials()
+        storage.protect_saved_credentials()
+        protected = self.path.read_bytes()
+        self.assertNotIn(b"clave anterior", protected)
+        self.assertEqual(storage.load_auto_credentials(), before)
+        self.assertEqual(before, {"usuario": "anterior@example.com", "password": "clave anterior"})
+        storage.protect_saved_credentials()
+        self.assertEqual(self.path.read_bytes(), protected)
+
+    def test_si_no_se_puede_cifrar_no_se_pierde_ni_se_escribe_nada(self):
+        self.write(usuario="anterior@example.com", password="clave anterior")
+        previous = self.path.read_bytes()
+        failures = (mock.patch.object(storage.os, "replace", side_effect=OSError("Disco no disponible")),
+                    mock.patch.object(protection, "protect", side_effect=OSError("Sin cifrado")),
+                    mock.patch.object(protection, "unprotect", return_value="otra cosa"))
+        for failure in failures:
+            with failure:
+                storage.protect_saved_credentials()
+                self.assertFalse(storage.save_auto_credentials("otro@example.com", "otra clave"))
+            self.assertEqual(self.path.read_bytes(), previous)
+        self.assertEqual(storage.load_auto_credentials()["password"], "clave anterior")
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_un_cifrado_ajeno_o_danado_vuelve_a_pedir_la_clave(self):
+        damaged = protection.protect("clave")
+        for value in ("no es base64 ñ", "AAAA", damaged[:-8] + "AAAAAAA=", 25):
+            with self.subTest(value=str(value)[:15]):
+                self.write(usuario="cuenta@example.com", password_cifrada=value)
+                self.assertEqual(storage.load_auto_credentials(), {"usuario": "cuenta@example.com", "password": ""})
+
+    def test_borrar_la_clave_rechazada_y_no_crear_el_archivo_sin_datos(self):
+        storage.protect_saved_credentials()
+        self.assertFalse(self.path.exists())
+        storage.save_auto_credentials("cuenta@example.com", "clave")
+        self.assertTrue(storage.save_auto_credentials("cuenta@example.com", ""))
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), {"usuario": "cuenta@example.com"})
+        self.assertEqual(storage.load_auto_credentials()["password"], "")
 
 
 class CredentialEditorTests(unittest.TestCase):

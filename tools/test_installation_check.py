@@ -25,6 +25,7 @@ class InstallationCheckTests(unittest.TestCase):
         self.assertEqual(report["version"], config.APP_VERSION)
         self.assertEqual(report["login_url"], "https://portal.defontana.com/login")
         self.assertEqual(report["excel"], "correcto")
+        self.assertEqual(report["cifrado"], "correcto")
         module.async_playwright.assert_not_called()
 
     def test_argumentos_incompletos_no_abren_la_interfaz(self):

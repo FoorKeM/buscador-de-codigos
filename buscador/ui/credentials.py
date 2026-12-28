@@ -28,7 +28,7 @@ def ask_credentials(parent, saved: dict, *, editing: bool, on_open=lambda dialog
     ttk.Button(frame, text="👁", width=3, command=lambda: pass_entry.config(
         show="" if pass_entry.cget("show") == "*" else "*")).grid(row=2, column=2, padx=(4, 0), pady=4)
 
-    ttk.Label(frame, text="Estos datos se guardan localmente: la próxima vez no se volverán a pedir.",
+    ttk.Label(frame, text="Se guardan en este equipo, con la contraseña cifrada: la próxima vez no se volverán a pedir.",
               style="Muted.TLabel", wraplength=360).grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 12))
     result = None
 

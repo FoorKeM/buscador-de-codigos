@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from buscador import config
+from buscador import config, protection
 from buscador.ui.app import RootApp
 
 
@@ -27,9 +27,13 @@ def check_installation(report_path: Path):
     actual = pd.read_excel(output, dtype=str, keep_default_na=False, engine="openpyxl")
     if actual.iloc[0].to_dict() != expected:
         raise RuntimeError("La comprobación de lectura y escritura de Excel falló.")
+    sample = "prueba de cifrado ñ"
+    protected = protection.protect(sample)
+    if sample in protected or protection.unprotect(protected) != sample:
+        raise RuntimeError("La comprobación del cifrado de Windows falló.")
     report = {"version": config.APP_VERSION, "python": sys.version.split()[0],
               "numpy": np.__version__, "pandas": pd.__version__,
-              "excel": "correcto", "tk": tk.TkVersion,
+              "excel": "correcto", "cifrado": "correcto", "tk": tk.TkVersion,
               "playwright": "importado" if callable(async_playwright) else "no disponible",
               "login_url": config.DEFONTANA_LOGIN_URL}
     with report_path.open("x", encoding="utf-8") as stream:

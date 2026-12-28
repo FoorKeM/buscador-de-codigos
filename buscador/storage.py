@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict
 
-from . import config
+from . import config, protection
 from .supplier_seed import SEED_EMPRESAS
 
 
@@ -49,18 +49,37 @@ def save_prefs(prefs: dict) -> None:
 
 
 # ---- Acceso a Defontana ----
+# La contraseña se guarda cifrada en «password_cifrada». Hasta la v178 estaba legible en
+# «password»; el nombre distinto evita que una versión antigua envíe el texto cifrado.
 def load_auto_credentials() -> dict:
     data = read_json(config.AUTO_CREDENTIALS_PATH)
-    return {"usuario": str(data.get("usuario", "")) or config.DEFAULT_TIVENDO_USUARIO,
-            "password": str(data.get("password", ""))}
+    password = str(data.get("password", ""))
+    if data.get("password_cifrada"):
+        try:
+            password = protection.unprotect(str(data["password_cifrada"]))
+        except (OSError, ValueError):
+            password = ""  # La cifró otro usuario u otro equipo: se vuelve a pedir.
+    return {"usuario": str(data.get("usuario", "")) or config.DEFAULT_TIVENDO_USUARIO, "password": password}
 
 
 def save_auto_credentials(usuario: str, password: str) -> bool:
     try:
-        write_json(config.AUTO_CREDENTIALS_PATH, {"usuario": usuario, "password": password})
+        data = {"usuario": usuario}
+        if password:
+            data["password_cifrada"] = protection.protect(password)
+            if protection.unprotect(data["password_cifrada"]) != password:
+                return False
+        write_json(config.AUTO_CREDENTIALS_PATH, data)
         return True
     except (OSError, TypeError, ValueError):
         return False
+
+
+def protect_saved_credentials() -> None:
+    """Cifra la contraseña que dejó legible una versión anterior. Si no se puede, la conserva."""
+    data = read_json(config.AUTO_CREDENTIALS_PATH)
+    if data.get("password") and not data.get("password_cifrada"):
+        save_auto_credentials(str(data.get("usuario", "")), str(data["password"]))
 
 
 # ---- Última carga de cada fuente ----

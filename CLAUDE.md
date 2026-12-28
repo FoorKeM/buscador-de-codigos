@@ -24,6 +24,7 @@ UI: `tkinter`/`ttk`. Data: `pandas`, `numpy`, `openpyxl`. Automation: `playwrigh
 | `buscador_codigos.py` | Entry point only: `main` and `check_installation`. PyInstaller builds from it. |
 | `buscador/config.py` | `APP_VERSION`, Defontana URLs, window sizes and **every path** |
 | `buscador/storage.py` | JSON files: preferences, Defontana access, last loads, suppliers |
+| `buscador/protection.py` | Windows encryption (DPAPI) of the saved password |
 | `buscador/text.py` | Shared text/code normalization |
 | `buscador/sources.py` | `DATA_SOURCES`, one reader per source (`READERS`), `read` (always parses) and `load` (cached) |
 | `buscador/cache.py` | Memory + disk cache shared by all sources |
@@ -97,7 +98,7 @@ RootApp (tk.Tk)
 |------|----------|---------|
 | `buscador_prefs.json` | `APP_DATA_DIR` (legacy fallback: app dir) | last dir, geometry, selected sources |
 | `empresas.json` | `APP_DATA_DIR` (legacy fallback: app dir) | suppliers `{"id": "name"}` |
-| `credenciales_auto.json` | `APP_DATA_DIR` | Defontana user/password (**plain text**) |
+| `credenciales_auto.json` | `APP_DATA_DIR` | Defontana user and password; the password is encrypted in `password_cifrada` (DPAPI, `protection.py`). Until v178 it was plain text in `password`; `RootApp` converts it on start |
 | `ultima_carga_automatica.json` | `APP_DATA_DIR` | per-source file and date of last load |
 | `auto_downloads/`, `diagnosticos_auto/` | `APP_DATA_DIR` | downloaded sources, automation logs |
 | `fuente_<source>.pkl` | `CACHE_DIR` | cached articles, packs and prices |

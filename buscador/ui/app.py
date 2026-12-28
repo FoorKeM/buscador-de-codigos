@@ -72,6 +72,7 @@ class RootApp(tk.Tk):
 
     def __init__(self):
         super().__init__()
+        storage.protect_saved_credentials()
         configure_ui(self)
         self.geometry(reasonable_geometry(self, storage.load_prefs().get("geometry")))
         self.minsize(*config.MIN_WINDOW_SIZE)

@@ -9,15 +9,16 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 ## Ahora mismo
 
 - **Versión publicada:** v178 (release en GitHub del 2026-12-28). Es la que reciben los equipos mediante el lanzador.
-- **Versión en el código (`APP_VERSION`):** v178, igual a la publicada.
+- **Versión en el código (`APP_VERSION`):** v179, compilada en el PC del usuario (`dist/BuscadorCodigos-v179`) y **sin publicar**.
 - **En curso:** nada.
-- **Próximo paso:** elegir con el usuario una tarea de «Pendientes e ideas».
+- **Próximo paso:** que el usuario pruebe la v179 y autorice publicarla. No cambiar `buscador/` antes: el ejecutable debe coincidir con la fuente.
 
 ## Pendientes e ideas
 
 Se agregan aquí y se quitan cuando estén hechos o descartados.
 
-- [ ] Las credenciales de Defontana se guardan en texto plano (`credenciales_auto.json`). Posible mejora.
+- [ ] Publicar la v179 con el ejecutable probado (`docs/compilacion-v179.md`). Falta crear `tools/publish_v179_release.py` y las notas.
+- [ ] `credenciales_mercadohouse.json`, en la carpeta de datos del PC del usuario, no lo usa el programa actual y puede tener una clave legible. No se abrió. Borrarlo requiere su confirmación.
 - [ ] Quedan en el PC unos 60 `.spec`, compilaciones viejas en `dist/` y scripts de ventas que no están en Git. Borrarlos requiere confirmación del usuario.
 - [ ] Las descargas antiguas ocupan unos 628 MB en `%LOCALAPPDATA%\BuscadorCodigos\auto_downloads`, y `.cache` guarda bases de versiones anteriores. Decidir si el programa debe conservar solo las últimas.
 - [ ] En cambios de precios, si hay un filtro activo se exportan solo las filas visibles (siempre fue así). Confirmar con el usuario si es lo que quiere.
@@ -42,6 +43,13 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 ```
 
 ### 2026-12-28 · Claude · (este commit)
+- La contraseña de Defontana se guarda cifrada con la protección de Windows (DPAPI, `buscador/protection.py`): solo la lee el mismo usuario de Windows en el mismo equipo.
+- Al abrir la v179 se cifra sola la que dejó legible una versión anterior. Si no se puede cifrar, no se pierde. Si el cifrado es de otro usuario o equipo, se vuelve a pedir.
+- El campo nuevo es `password_cifrada`: así la v178 o anteriores piden la clave en vez de enviar el texto cifrado.
+- Pruebas: 154 correctas y todas las simulaciones del navegador. El ejecutable cifró al abrirse una contraseña inventada, en una carpeta temporal. Con el PC al 100 % por otros programas, `test_auto_source_browser` puede fallar con «Tardó demasiado»; solo pasa completa.
+- Se compiló la v179 local. **Falta que el usuario la pruebe con su cuenta.** No se leyó su contraseña real.
+
+### 2026-12-28 · Claude · 756e91c
 - Se publicó la v178 con autorización del usuario (etiqueta `v178` en `8f0296d`). Es el mismo EXE que probó. El ZIP y el lanzador descargados de GitHub coinciden con los validados y el lanzador detecta la v178.
 - Se quitaron el `.spec` y los scripts de publicación de la v177, que siguen en el historial.
 
