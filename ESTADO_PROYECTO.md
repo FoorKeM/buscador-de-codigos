@@ -11,7 +11,7 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 - **Versión publicada:** v177 (release en GitHub del 2026-12-28). Es la que reciben los equipos mediante el lanzador.
 - **Versión en el código (`APP_VERSION`):** v178, compilada en el PC del usuario (`dist/BuscadorCodigos-v178`) y **sin publicar**
 - **En curso:** nada.
-- **Próximo paso:** que el usuario pruebe «Actualizar todos los datos» con la v178 y autorice publicarla. No cambiar `buscador/` antes: el ejecutable debe coincidir con la fuente.
+- **Próximo paso:** la v178 está probada por el usuario y lista; falta su autorización para publicarla (`python -m tools.publish_v178_release publish`). No cambiar `buscador/` antes.
 
 ## Pendientes e ideas
 
@@ -43,6 +43,10 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 ```
 
 ### 2026-12-28 · Claude · (este commit)
+- El usuario probó la v178 con la cuenta real («funciona perfecto»): las cuatro fuentes en 52 s, todas al primer intento. Precios abrió por su dirección, sin usar el menú. Antes, artículos, packs y precios tardaban unos 88 s, y proveedores 95 s por separado.
+- Se prepararon las notas y `tools/publish_v178_release.py`. Sin cambios en el programa: el EXE probado es el que se publicará.
+
+### 2026-12-28 · Claude · 3ed2114
 - «Actualizar todos los datos» descarga a la vez Punto de Ventas (artículos y packs) y ERP (precios y proveedores), con un solo inicio de sesión. Artículos y packs no tenían esperas perdidas: su tiempo es lo que Tivendo demora en generar el Excel.
 - `_auto_tab_turn`: el navegador puede perder un clic mientras otra pestaña se abre o se cierra (medido: 14 de 22 en una corrida). Los clics de Punto de Ventas esperan su turno; las descargas siguen a la vez.
 - Los Excel se leen en otro hilo. El panel muestra una línea por módulo.
