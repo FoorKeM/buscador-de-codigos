@@ -8,16 +8,15 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 
 ## Ahora mismo
 
-- **Versión publicada:** v178 (release en GitHub del 2026-12-28). Es la que reciben los equipos mediante el lanzador.
-- **Versión en el código (`APP_VERSION`):** v179, compilada en el PC del usuario (`dist/BuscadorCodigos-v179`) y **sin publicar**.
+- **Versión publicada:** v179 (release en GitHub del 2026-12-29). Es la que reciben los equipos mediante el lanzador.
+- **Versión en el código (`APP_VERSION`):** v179, igual a la publicada.
 - **En curso:** nada.
-- **Próximo paso:** la v179 está probada por el usuario y lista; falta su autorización para publicarla (`python -m tools.publish_v179_release publish`). No cambiar `buscador/` antes.
+- **Próximo paso:** elegir con el usuario una tarea de «Pendientes e ideas».
 
 ## Pendientes e ideas
 
 Se agregan aquí y se quitan cuando estén hechos o descartados.
 
-- [ ] Publicar la v179, ya probada, cuando el usuario lo autorice.
 - [ ] `credenciales_mercadohouse.json`, en la carpeta de datos del PC del usuario, no lo usa el programa actual y puede tener una clave legible. No se abrió. Borrarlo requiere su confirmación.
 - [ ] Quedan en el PC unos 60 `.spec`, compilaciones viejas en `dist/` y scripts de ventas que no están en Git. Borrarlos requiere confirmación del usuario.
 - [ ] Las descargas antiguas ocupan unos 628 MB en `%LOCALAPPDATA%\BuscadorCodigos\auto_downloads`, y `.cache` guarda bases de versiones anteriores. Decidir si el programa debe conservar solo las últimas.
@@ -43,6 +42,10 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 ```
 
 ### 2026-12-29 · Claude · (este commit)
+- Se publicó la v179 con autorización del usuario (etiqueta `v179` en `cf0b44b`). Es el mismo EXE que probó. El ZIP y el lanzador descargados de GitHub coinciden con los validados y el lanzador detecta la v179.
+- Se quitaron el `.spec` y los scripts de publicación de la v178, que siguen en el historial.
+
+### 2026-12-29 · Claude · cf0b44b
 - El usuario probó la v179 con la cuenta real («funciona bien»). Su contraseña quedó cifrada al abrir el programa, y artículos, packs y precios se actualizaron al primer intento en 45 s. Proveedores no estaba marcado; su descarga no cambió desde la v178.
 - Se prepararon las notas y `tools/publish_v179_release.py`, que ahora espera a que GitHub muestre el borrador nuevo. Sin cambios en el programa.
 

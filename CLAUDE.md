@@ -12,7 +12,7 @@ UI: `tkinter`/`ttk`. Data: `pandas`, `numpy`, `openpyxl`. Automation: `playwrigh
 
 - **Code:** the `buscador/` package. `buscador_codigos.py` is only the entry point. The version is `APP_VERSION` in `buscador/config.py`.
 - **Launcher:** `launcher.py`, built separately. It downloads the latest GitHub release ZIP into `%LOCALAPPDATA%\BuscadorCodigos\versions\<tag>` and runs it.
-- Historical versions live as git tags/releases (`v138` … `v178`), not as files.
+- Historical versions live as git tags/releases (`v138` … `v179`), not as files.
 - `AGENTS.md` holds Codex's instructions and a detailed release and incident log. Read it before touching login, downloads, the launcher or a release.
 
 ---

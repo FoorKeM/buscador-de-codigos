@@ -1,4 +1,4 @@
-# Compilación v179 (local, sin publicar)
+# Compilación v179 (publicada)
 
 Mismo entorno y comando que la v177 (`docs/compilacion-v177.md`), con `BuscadorCodigos-v179.spec` y salida en `dist/BuscadorCodigos-v179`.
 
