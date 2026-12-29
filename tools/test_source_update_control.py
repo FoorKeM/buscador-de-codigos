@@ -1,14 +1,16 @@
 """Reintentos y cancelación de las descargas con sesiones simuladas."""
 import asyncio
+import os
 import tempfile
 import threading
+import time
 import unittest
 from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest import mock
 
-from buscador import config, defontana, sources
+from buscador import config, defontana, sources, storage
 from buscador.ui import widgets
 from buscador.ui.app import RootApp
 from buscador.ui.home import StartView
@@ -232,6 +234,91 @@ class SourceDownloadControlTests(unittest.TestCase):
         company.assert_awaited_once()
         self.download.assert_not_awaited()
         self.browser.close.assert_awaited_once()
+
+
+class OldDownloadsTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.data = Path(folder.name)
+        self.folder = self.data / "auto_downloads"
+        self.folder.mkdir()
+        for name, value in (("APP_DATA_DIR", self.data), ("AUTO_DOWNLOAD_DIR", self.folder),
+                            ("AUTO_LAST_LOAD_PATH", self.data / "ultima.json")):
+            patch = mock.patch.object(config, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def create(self, *names, folder=None):
+        paths = [(folder or self.folder) / name for name in names]
+        for path in paths:
+            path.write_bytes(b"datos")
+        return paths
+
+    def names(self):
+        return {path.name for path in self.folder.iterdir()}
+
+    def apply(self, key, path):
+        root = object.__new__(RootApp)
+        root.source_paths = {}
+        with mock.patch("buscador.cache.store"):
+            root._apply_source(key, (path, "leído"))
+        self.assertEqual(root.source_paths[key], path)
+
+    def test_deja_el_archivo_en_uso_y_un_solo_respaldo_de_cada_fuente(self):
+        self.create("Listado_De_Articulos_09_11_2026.xlsx", "Maestro_de_packs_09_11_2026.xlsx",
+                    "Lista precios 20250314131958705533 09112026 1241.xls", "listado_articulos_20261109_104607_843589.xlsx")
+        kept = set()
+        for key, suffix in (("articulos", "xlsx"), ("packs", "xlsx"), ("precios", "xls")):
+            paths = self.create(*(f"{key}_202611{day:02}_100000_000000.{suffix}" for day in range(10, 16)))
+            self.apply(key, paths[-1])
+            kept |= {path.name for path in paths[-2:]}
+        self.assertEqual(self.names(), kept)
+
+    def test_no_toca_archivos_con_otro_nombre_ni_de_otras_carpetas(self):
+        others = ("articulos.xlsx", "articulos_20261101_100000_000000 - copia.xlsx", "articulos_noviembre.xlsx",
+                  "mis articulos_20261101_100000_000000.xlsx", "articulos_20261101_100000_000000.xlsx.bak")
+        self.create(*others)
+        (self.folder / "articulos_20261101_100000_000009.xlsx").mkdir()
+        outside = self.create(*(f"articulos_202611{day:02}_100000_000000.xlsx" for day in range(10, 14)), folder=self.data)
+        storage.remove_old_downloads()
+        self.assertEqual(self.names(), {*others, "articulos_20261101_100000_000009.xlsx"})
+        self.assertTrue(all(path.is_file() for path in outside))
+
+    def test_nunca_borra_el_archivo_en_uso_aunque_sea_antiguo(self):
+        paths = self.create(*(f"packs_202611{day:02}_100000_000000.xlsx" for day in range(10, 16)))
+        self.apply("packs", paths[0])
+        self.assertEqual(self.names(), {paths[0].name, paths[-1].name})
+
+    def test_reconoce_el_archivo_en_uso_aunque_la_ruta_este_escrita_distinta(self):
+        paths = self.create(*(f"packs_202611{day:02}_100000_000000.xlsx" for day in range(10, 16)))
+        other = str(self.folder / ".." / "AUTO_DOWNLOADS" / paths[0].name.upper())
+        storage.write_json(config.AUTO_LAST_LOAD_PATH, {"packs": other})
+        storage.remove_old_downloads()
+        self.assertEqual(self.names(), {paths[0].name, paths[-1].name})
+
+    def test_un_archivo_abierto_no_interrumpe_y_se_borra_la_proxima_vez(self):
+        paths = self.create(*(f"precios_202611{day:02}_100000_000000.xls" for day in range(10, 16)))
+        with paths[1].open("rb"):  # Windows no deja borrar un archivo abierto.
+            self.apply("precios", paths[-1])
+            self.assertEqual(self.names(), {path.name for path in (paths[1], *paths[-2:])})
+        storage.remove_old_downloads()
+        self.assertEqual(self.names(), {path.name for path in paths[-2:]})
+
+    def test_quita_restos_de_descargas_interrumpidas_pero_no_la_que_esta_en_curso(self):
+        for name, days in (("descarga-vieja", 2), ("descarga-actual", 0), ("auto_downloads_tmp", 30), ("otra", 30)):
+            folder = self.data / name
+            folder.mkdir()
+            self.create("parcial", folder=folder)
+            moment = time.time() - days * 24 * 3600
+            os.utime(folder, (moment, moment))
+        storage.remove_old_downloads()
+        self.assertEqual({path.name for path in self.data.iterdir()}, {"auto_downloads", "descarga-actual", "otra"})
+
+    def test_sin_carpetas_ni_registro_no_falla(self):
+        self.folder.rmdir()
+        storage.remove_old_downloads()
+        self.assertEqual(list(self.data.iterdir()), [])
 
 
 class SourceCancellationUiTests(unittest.TestCase):

@@ -9,9 +9,9 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 ## Ahora mismo
 
 - **Versión publicada:** v180 (release en GitHub del 2026-12-29). Es la que reciben los equipos mediante el lanzador.
-- **Versión en el código (`APP_VERSION`):** v180, igual a la publicada.
+- **Versión en el código (`APP_VERSION`):** v181, compilada en el PC del usuario (`dist/BuscadorCodigos-v181`) y **sin publicar**.
 - **En curso:** nada.
-- **Próximo paso:** elegir con el usuario una tarea de «Pendientes e ideas».
+- **Próximo paso:** que el usuario pruebe la v181 y autorice publicarla. No cambiar `buscador/` antes: el ejecutable debe coincidir con la fuente.
 
 ## Pendientes e ideas
 
@@ -19,7 +19,8 @@ Se agregan aquí y se quitan cuando estén hechos o descartados.
 
 - [ ] `credenciales_mercadohouse.json`, en la carpeta de datos del PC del usuario, no lo usa el programa actual y puede tener una clave legible. No se abrió. Borrarlo requiere su confirmación.
 - [ ] Quedan en el PC unos 60 `.spec`, compilaciones viejas en `dist/` y scripts de ventas que no están en Git. Borrarlos requiere confirmación del usuario.
-- [ ] Las descargas antiguas ocupan unos 628 MB en `%LOCALAPPDATA%\BuscadorCodigos\auto_downloads`, y `.cache` guarda bases de versiones anteriores. Decidir si el programa debe conservar solo las últimas.
+- [ ] Publicar la v181 con el ejecutable probado (`docs/compilacion-v181.md`). Falta crear `tools/publish_v181_release.py` (copiar el de la v180) y las notas.
+- [ ] `.cache` guarda unos 48 MB de bases de la v176 y anteriores que ya no se usan. Decidir si el programa las borra.
 
 ## Avisos importantes
 
@@ -41,6 +42,12 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 ```
 
 ### 2026-12-29 · Claude · (este commit)
+- El programa nunca borraba las descargas. Ahora, por decisión del usuario, deja de cada fuente **el archivo en uso y 1 respaldo**, y borra las demás (`storage.remove_old_downloads`). Lo hace al abrirse y después de cada carga, en todos los equipos.
+- También quita restos de descargas interrumpidas hace más de un día (`descarga-*`, `auto_downloads_tmp`). Solo toca archivos con los nombres que usó el programa, en su carpeta; nunca el que está en uso.
+- Pruebas: 166 correctas y todas las simulaciones del navegador. Ensayo con los nombres reales del PC del usuario: de 86 archivos y 727 MB a 6 archivos y 46 MB. Los verdaderos no se tocaron.
+- Se compiló la v181 local. **Falta que el usuario la pruebe.** Al abrirla se borran de verdad las descargas antiguas.
+
+### 2026-12-29 · Claude · eb0ee7b
 - Se publicó la v180 con autorización del usuario (etiqueta `v180` en `9738de8`). Es el mismo EXE que probó. El ZIP y el lanzador descargados de GitHub coinciden con los validados y el lanzador detecta la v180.
 - Se quitaron el `.spec` y los scripts de publicación de la v179, que siguen en el historial.
 

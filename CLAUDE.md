@@ -100,7 +100,7 @@ RootApp (tk.Tk)
 | `empresas.json` | `APP_DATA_DIR` (legacy fallback: app dir) | suppliers `{"id": "name"}` |
 | `credenciales_auto.json` | `APP_DATA_DIR` | Defontana user and password; the password is encrypted in `password_cifrada` (DPAPI, `protection.py`). Until v178 it was plain text in `password`; `RootApp` converts it on start |
 | `ultima_carga_automatica.json` | `APP_DATA_DIR` | per-source file and date of last load |
-| `auto_downloads/`, `diagnosticos_auto/` | `APP_DATA_DIR` | downloaded sources, automation logs |
+| `auto_downloads/`, `diagnosticos_auto/` | `APP_DATA_DIR` | downloaded sources, automation logs. `storage.remove_old_downloads` keeps the file in use and one backup per source |
 | `fuente_<source>.pkl` | `CACHE_DIR` | cached articles, packs and prices |
 
 `APP_DATA_DIR` = `%LOCALAPPDATA%\BuscadorCodigos`; `CACHE_DIR` = `APP_DATA_DIR\.cache`. The files `base_codigos_cache*`, `packs_cache*`, `ranges_cache*` and `bases_generadas/` belong to v176 and earlier.

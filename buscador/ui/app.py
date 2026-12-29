@@ -85,6 +85,7 @@ class RootApp(tk.Tk):
         self._source_cancel_event = None
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.show_start()
+        threading.Thread(target=storage.remove_old_downloads, daemon=True).start()
 
     def _on_close(self):
         prefs = storage.load_prefs()
@@ -257,6 +258,7 @@ class RootApp(tk.Tk):
         storage.save_resource_load(key, path)
         cache.store(key, path, parsed)
         self.source_paths[key] = path
+        storage.remove_old_downloads()
 
     def run_source_job(self, keys, load, on_success=None, *, batch=False, cancellable=False):
         """Ejecuta `load` en segundo plano y aplica cada fuente por separado.

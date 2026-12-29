@@ -1,7 +1,10 @@
 """Archivos propios del programa: preferencias, acceso, última carga y proveedores."""
 import json
 import os
+import re
+import shutil
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Dict
@@ -100,6 +103,52 @@ def saved_source_path(key: str):
     saved = str(load_auto_last_load().get(key, "")).strip()
     path = Path(saved) if saved else None
     return path if path is not None and path.is_file() else None
+
+
+# Nombre de las descargas de cada fuente. El último es el original de Defontana, usado al principio.
+_DOWNLOAD_NAMES = {
+    "articulos": r"(?:listado_)?articulos_{date}\.xlsx?|Listado_De_Articulos_.*\.xlsx?",
+    "packs": r"packs_{date}\.xlsx?|Maestro_de_packs_.*\.xlsx?",
+    "precios": r"precios_{date}\.xlsx?|Lista precios .*\.xlsx?",
+}
+
+
+def remove_old_downloads() -> None:
+    """Deja de cada fuente el archivo en uso y la descarga anterior, como respaldo.
+
+    Solo toca lo que descargó el programa, en su propia carpeta. Los archivos que el
+    usuario guardó en otra parte, o con otro nombre, no se borran.
+    """
+    in_use = [path for key in _DOWNLOAD_NAMES if (path := saved_source_path(key)) is not None]
+    try:
+        files = [path for path in config.AUTO_DOWNLOAD_DIR.iterdir() if path.is_file()]
+    except OSError:
+        files = []
+    for pattern in _DOWNLOAD_NAMES.values():
+        name = re.compile(pattern.replace("{date}", r"(\d{8}_\d{6}_\d{6})"))
+        # Sin fecha en el nombre son las más antiguas.
+        try:
+            spare = sorted(((match[1] or "", path) for path in files if (match := name.fullmatch(path.name))
+                            and not any(path.samefile(used) for used in in_use)), reverse=True)
+        except OSError:
+            continue  # Un archivo desapareció mientras se revisaba: ante la duda no se borra nada.
+        for _date, path in spare[1:]:
+            try:
+                path.unlink()
+            except OSError:
+                pass  # Está abierto, por ejemplo en Excel: se borrará la próxima vez.
+    _remove_interrupted_downloads()
+
+
+def _remove_interrupted_downloads() -> None:
+    """Borra las carpetas de trabajo que dejó una descarga interrumpida hace más de un día."""
+    limit = time.time() - 24 * 3600
+    for folder in (*config.APP_DATA_DIR.glob("descarga-*"), config.APP_DATA_DIR / "auto_downloads_tmp"):
+        try:
+            if folder.is_dir() and folder.stat().st_mtime < limit:
+                shutil.rmtree(folder, ignore_errors=True)
+        except OSError:
+            pass
 
 
 def format_date(value: str) -> str:
