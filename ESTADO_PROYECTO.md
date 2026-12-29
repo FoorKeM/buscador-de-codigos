@@ -18,7 +18,7 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 Se agregan aquí y se quitan cuando estén hechos o descartados.
 
 - [ ] `credenciales_mercadohouse.json`, en la carpeta de datos del PC del usuario, no lo usa el programa actual y puede tener una clave legible. No se abrió. Borrarlo requiere su confirmación.
-- [ ] Quedan en el PC unos 60 `.spec`, compilaciones viejas en `dist/` y scripts de ventas que no están en Git. Borrarlos requiere confirmación del usuario.
+- [ ] Quedan en el PC unos 60 `.spec` antiguos, scripts de ventas que no están en Git y dos pruebas compiladas (`EXPERIMENTO-ACORDEON` y `dev-tivendo`, unos 320 MB en `dist/` y `build/`). Borrarlos requiere confirmación del usuario.
 - [ ] `.cache` guarda unos 48 MB de bases de la v176 y anteriores que ya no se usan. Decidir si el programa las borra.
 
 ## Avisos importantes
@@ -41,6 +41,11 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 ```
 
 ### 2026-12-29 · Claude · (este commit)
+- Con autorización del usuario se borraron del PC las compilaciones antiguas de `dist/` y `build/` (58 elementos, 5,7 GB): las publicadas hasta la v179, idénticas a GitHub; las que nunca se publicaron; las bloqueadas por Defender (v170, v171 y v175); y las copias del lanzador.
+- Quedan la v180 y la v181, `venv-v176`, `toolchain-v176`, las notas y las validaciones. Algunos documentos de `docs/` nombran carpetas de `dist/` que ya no existen.
+- Lo conservado coincide con sus hashes y las 166 pruebas pasan. Sin cambios en el programa.
+
+### 2026-12-29 · Claude · 3393422
 - Se publicó la v181 con autorización del usuario (etiqueta `v181` en `7ff3932`). Es el mismo EXE que probó. El ZIP y el lanzador descargados de GitHub coinciden con los validados y el lanzador detecta la v181.
 - Se quitaron el `.spec` y los scripts de publicación de la v180, que siguen en el historial.
 
