@@ -7,6 +7,7 @@ import tkinter as tk
 import types
 import unittest
 from pathlib import Path
+from tkinter import ttk
 from unittest import mock
 
 import pandas as pd
@@ -227,6 +228,52 @@ class InterfazTests(unittest.TestCase):
         with mock.patch.object(view, "ask_existing_code", return_value="siguiente"):
             view.go_to_paste()
         self.assertEqual(view.var_codigo.get(), "A022767")
+
+    def answer(self, label):
+        """Pulsa un botón del próximo diálogo. Devuelve los textos que mostró."""
+        seen = []
+
+        def press():
+            dialog = next(child for child in self.root.winfo_children() if isinstance(child, tk.Toplevel))
+            widgets = [dialog]
+            for widget in widgets:
+                widgets.extend(widget.winfo_children())
+            seen.extend(widget.cget("text") for widget in widgets if isinstance(widget, (ttk.Button, ttk.Label)))
+            button = next((widget for widget in widgets
+                           if isinstance(widget, ttk.Button) and widget.cget("text") == label), None)
+            (button.invoke if button else dialog.destroy)()  # Si falta el botón, no dejar la prueba esperando.
+
+        self.root.after(200, press)
+        return seen
+
+    def test_el_aviso_del_filtro_muestra_las_filas_y_responde_a_sus_botones(self):
+        view = PriceChangesView(self.root, None, None, mock.Mock())
+        view.articles_ready(Path("listado.xlsx"), ({"001": [("A022765", "QUESO")], "002": [("A022766", "PALMERITAS")]}, {}, ""))
+        for label, expected in (("Exportar todas", 2), ("Solo las visibles", 1), ("Cancelar", None)):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
+                view.load_rows([["001", "1", "1000", "1290"], ["002", "1", "1000", "2990"]])
+                view.review()
+                view.var_filter.set("queso")
+                view.fill_review()
+                self.root.update()
+                path = Path(directory) / "precios.xlsx"
+                seen = self.answer(label)
+                with mock.patch.object(price_changes.filedialog, "asksaveasfilename", return_value=str(path)), \
+                     mock.patch.object(price_changes.messagebox, "showinfo"):
+                    view.export()
+                self.assertIn(label, seen)
+                self.assertTrue(any("«queso» deja a la vista 1 de 2 filas" in text for text in seen), seen)
+                self.assertEqual(len(pd.read_excel(path)) if path.exists() else None, expected)
+
+    def test_el_aviso_de_codigo_existente_responde_a_sus_botones(self):
+        view = self.articulos()
+        for label, expected in (("Reemplazar datos", "reemplazar"), ("Continuar con A022768", "siguiente"),
+                                ("Cancelar", "cancelar")):
+            with self.subTest(label=label):
+                seen = self.answer(label)
+                self.assertEqual(view.ask_existing_code("A022764", "A022768"), expected)
+                self.assertIn(label, seen)
+                self.assertTrue(any("GALLETAS" in text for text in seen), seen)
 
     def test_editar_precio_con_columnas_resumidas_modifica_el_precio(self):
         view = self.articulos()

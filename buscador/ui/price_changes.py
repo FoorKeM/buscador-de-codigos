@@ -12,7 +12,7 @@ from ..prices import COLUMNAS_TIVENDO, articulos_por_barra, clean_price, prepara
 from ..sources import load as load_source, rangos_guardados_para_revision
 from ..text import normalize_code, normalize_text
 from .theme import ERROR_COLOR, STRIPE_COLOR, UI, style_text
-from .widgets import CellEditor, WizardView, show_errors, text_lines
+from .widgets import CellEditor, WizardView, ask_choice, show_errors, text_lines
 
 # Columnas para pegar: (título, ancho, ancho del texto del título, encabezados que se descartan)
 PASTE_COLUMNS = (
@@ -525,10 +525,25 @@ class PriceChangesView(WizardView):
                 self._set_cell(item, column, value)
 
     def export(self):
-        """Guarda las filas visibles con las 7 columnas que importa Tivendo."""
+        """Guarda las filas con las 7 columnas que importa Tivendo.
+
+        Si un filtro oculta filas, pregunta antes si se exportan todas o solo las visibles.
+        """
         if self.practice:
             messagebox.showinfo("Modo práctica", "Vuelve a pegar, limpia el ejemplo y usa tus precios reales para guardar el Excel.")
             return
+        visible, total = len(self.tree.get_children()), len(self.rows)
+        if visible < total:
+            choice = ask_choice(
+                self.winfo_toplevel(), "Hay un filtro puesto",
+                f"El filtro «{self.var_filter.get().strip()}» deja a la vista {visible} de {total} filas.\n\n"
+                "¿Qué filas quieres guardar en el Excel para Tivendo?",
+                (("Exportar todas", "todas", True), ("Solo las visibles", "visibles", visible > 0)),
+                recommended="todas")
+            if choice is None:
+                return
+            if choice == "todas":
+                self.clear_filter()  # Así también se ven las filas que haya que corregir.
         rows = [self.rows[int(item)] for item in self.tree.get_children()]
         if not rows:
             messagebox.showwarning("Sin datos", "No hay filas para exportar.")

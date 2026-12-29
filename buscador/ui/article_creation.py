@@ -14,7 +14,7 @@ from ..pasted import parse_table
 from ..sources import load as load_source
 from ..text import normalize_code, only_digits
 from .theme import ERROR_COLOR, STRIPE_COLOR
-from .widgets import (CellEditor, WizardView, center_over, filter_combobox, open_dialog, paste_text_column,
+from .widgets import (CellEditor, WizardView, ask_choice, center_over, filter_combobox, open_dialog, paste_text_column,
                       show_errors, text_lines)
 
 _CODE = re.compile(r"A[0-9]{6}")
@@ -199,31 +199,16 @@ class ArticleCreationView(WizardView):
 
     def ask_existing_code(self, code, following) -> str:
         """El código inicial ya existe: devuelve «cancelar», «reemplazar» o «siguiente»."""
-        dialog = open_dialog(self.winfo_toplevel(), "Código ya existente")
         existing = self.catalog[self.catalog["codigo"].map(normalize_code) == code].iloc[0]
-        ttk.Label(dialog, justify="left", wraplength=600, text=(
+        options = [("Reemplazar datos", "reemplazar", True)]
+        if following:
+            options.insert(0, (f"Continuar con {following}", "siguiente", True))
+        return ask_choice(self.winfo_toplevel(), "Código ya existente", (
             f"El código identificador '{code}' YA existe en el catálogo cargado.\n\n"
             "Artículo actual en Tivendo (vista previa catálogo):\n"
             f"{existing['nombre']} (Precio: {existing['precio']})\n\n"
             "Si usas este código en el archivo de ingreso masivo, Tivendo REEMPLAZARÁ ese artículo por el nuevo.\n\n"
-            "Selecciona una opción:")).pack(padx=15, pady=15)
-        decision = "cancelar"
-
-        def choose(value):
-            nonlocal decision
-            decision = value
-            dialog.destroy()
-
-        buttons = ttk.Frame(dialog)
-        buttons.pack(pady=10)
-        options = [("Cancelar", "cancelar"), ("Reemplazar datos", "reemplazar")]
-        if following:
-            options.append((f"Continuar con {following}", "siguiente"))
-        for text, value in options:
-            ttk.Button(buttons, text=text, command=lambda value=value: choose(value)).pack(side="left", padx=5)
-        center_over(dialog, self.winfo_toplevel())
-        dialog.wait_window()
-        return decision
+            "Selecciona una opción:"), options, recommended="siguiente") or "cancelar"
 
     def show_help(self):
         dialog = open_dialog(self.winfo_toplevel(), "Guía de ingreso masivo")

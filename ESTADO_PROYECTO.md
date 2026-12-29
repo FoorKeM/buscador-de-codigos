@@ -9,9 +9,9 @@ Las reglas están en `AGENTS.md` y `CLAUDE.md`, sección «Git».
 ## Ahora mismo
 
 - **Versión publicada:** v179 (release en GitHub del 2026-12-29). Es la que reciben los equipos mediante el lanzador.
-- **Versión en el código (`APP_VERSION`):** v179, igual a la publicada.
+- **Versión en el código (`APP_VERSION`):** v180, compilada en el PC del usuario (`dist/BuscadorCodigos-v180`) y **sin publicar**.
 - **En curso:** nada.
-- **Próximo paso:** elegir con el usuario una tarea de «Pendientes e ideas».
+- **Próximo paso:** que el usuario pruebe la v180 y autorice publicarla. No cambiar `buscador/` antes: el ejecutable debe coincidir con la fuente.
 
 ## Pendientes e ideas
 
@@ -20,7 +20,7 @@ Se agregan aquí y se quitan cuando estén hechos o descartados.
 - [ ] `credenciales_mercadohouse.json`, en la carpeta de datos del PC del usuario, no lo usa el programa actual y puede tener una clave legible. No se abrió. Borrarlo requiere su confirmación.
 - [ ] Quedan en el PC unos 60 `.spec`, compilaciones viejas en `dist/` y scripts de ventas que no están en Git. Borrarlos requiere confirmación del usuario.
 - [ ] Las descargas antiguas ocupan unos 628 MB en `%LOCALAPPDATA%\BuscadorCodigos\auto_downloads`, y `.cache` guarda bases de versiones anteriores. Decidir si el programa debe conservar solo las últimas.
-- [ ] En cambios de precios, si hay un filtro activo se exportan solo las filas visibles (siempre fue así). Confirmar con el usuario si es lo que quiere.
+- [ ] Publicar la v180 con el ejecutable probado (`docs/compilacion-v180.md`). Falta crear `tools/publish_v180_release.py` (copiar el de la v179) y las notas.
 
 ## Avisos importantes
 
@@ -42,6 +42,12 @@ Lo más reciente va arriba. Una entrada por tarea terminada, con el formato:
 ```
 
 ### 2026-12-29 · Claude · (este commit)
+- Cambios masivos de precios: si un filtro oculta filas al exportar, el programa avisa cuántas se ven y deja elegir «Exportar todas» o «Solo las visibles». Antes guardaba solo las visibles sin decirlo. Al elegir todas se quita el filtro, para ver también las filas que haya que corregir.
+- `widgets.ask_choice`: pregunta con botones propios, compartida con el aviso de código existente del ingreso masivo. Ahí cambia el orden de los botones y se destaca «Continuar con…».
+- Pruebas: 159 correctas y todas las simulaciones del navegador. Las pruebas de precios limpian ahora sus ventanas: sus restos frenaban el hilo de otra prueba y la hacían fallar.
+- Se compiló la v180 local. **Falta que el usuario la pruebe.**
+
+### 2026-12-29 · Claude · 53e20ed
 - Se publicó la v179 con autorización del usuario (etiqueta `v179` en `cf0b44b`). Es el mismo EXE que probó. El ZIP y el lanzador descargados de GitHub coinciden con los validados y el lanzador detecta la v179.
 - Se quitaron el `.spec` y los scripts de publicación de la v178, que siguen en el historial.
 

@@ -25,6 +25,39 @@ def open_dialog(parent, title: str):
     return dialog
 
 
+def ask_choice(parent, title: str, text: str, options, recommended=None):
+    """Pregunta con botones propios. Devuelve el valor elegido, o None si se cancela.
+
+    `options` son tuplas (texto, valor, habilitada). La recomendada se destaca y responde a Enter.
+    """
+    dialog = open_dialog(parent, title)
+    frame = ttk.Frame(dialog, padding=20)
+    frame.pack(fill="both", expand=True)
+    ttk.Label(frame, text=text, wraplength=520, justify="left").pack(anchor="w", pady=(0, 16))
+    result = None
+
+    def choose(value):
+        nonlocal result
+        result = value
+        dialog.destroy()
+
+    buttons = ttk.Frame(frame)
+    buttons.pack(anchor="e")
+    for label, value, enabled in options:
+        main = value == recommended
+        button = ttk.Button(buttons, text=label, command=lambda value=value: choose(value),
+                            style="Primary.TButton" if main else "TButton", state="normal" if enabled else "disabled")
+        button.pack(side="left", padx=(0, 8))
+        button.bind("<Return>", lambda _event, button=button: button.invoke())
+        if main:
+            button.focus_set()
+    ttk.Button(buttons, text="Cancelar", command=dialog.destroy).pack(side="left")
+    dialog.bind("<Escape>", lambda _event: dialog.destroy())
+    center_over(dialog, parent)
+    parent.wait_window(dialog)
+    return result
+
+
 def run_in_background(widget, work, done) -> None:
     """Ejecuta `work()` en un hilo y entrega `done(resultado, error)` a la interfaz.
 

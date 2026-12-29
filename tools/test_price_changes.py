@@ -1,4 +1,5 @@
 """Cambios masivos de precios: usa controles reales ocultos, sin descargas ni red."""
+import gc
 import tempfile
 import tkinter as tk
 import types
@@ -29,6 +30,8 @@ class ViewTestCase(unittest.TestCase):
     def setUp(self):
         self.root = tk.Tk()
         self.root.withdraw()
+        # Los restos de esta ventana se limpian aquí; si no, frenarían el hilo de otra prueba.
+        self.addCleanup(gc.collect)
         self.addCleanup(self.root.destroy)
         self.root.update_articles = mock.Mock()
 
@@ -117,6 +120,42 @@ class PriceChangesTests(ViewTestCase):
         view.clear_filter()
         self.assertEqual(view.rows[0]["Precio1"], "2500")
         self.assertEqual(self.export(view)["Precio1"].tolist(), ["2500"])
+
+    def test_con_un_filtro_pregunta_si_exporta_todas_o_solo_las_visibles(self):
+        rows = [["00123", "1", "1000", "1990"], ["99999", "1", "1000", "2990"], ["88888", "1", "1000", "3990"]]
+        for choice, expected in (("todas", ["1990", "2990", "3990"]), ("visibles", ["2990"])):
+            with self.subTest(choice=choice):
+                view = self.paste_view(rows)
+                view.review()
+                view.export_only_valid.set(False)
+                view.var_filter.set("99999")
+                view.fill_review()
+                with mock.patch.object(price_changes, "ask_choice", return_value=choice) as ask:
+                    self.assertEqual(self.export(view)["Precio1"].tolist(), expected)
+                self.assertIn("1 de 3 filas", ask.call_args.args[2])
+                self.assertEqual(view.var_filter.get(), "" if choice == "todas" else "99999")
+
+    def test_cancelar_el_aviso_no_guarda_nada_y_conserva_el_filtro(self):
+        view = self.paste_view([["00123", "1", "1000", "1990"], ["99999", "1", "1000", "2990"]])
+        view.review()
+        view.var_filter.set("no existe")
+        view.fill_review()
+        with mock.patch.object(price_changes, "ask_choice", return_value=None) as ask, \
+             mock.patch.object(price_changes.filedialog, "asksaveasfilename") as save:
+            view.export()
+        save.assert_not_called()
+        self.assertEqual([option[2] for option in ask.call_args.args[3]], [True, False])  # No hay visibles que exportar.
+        self.assertEqual(view.var_filter.get(), "no existe")
+
+    def test_sin_filas_ocultas_no_pregunta(self):
+        view = self.paste_view([["00123", "1", "1000", "1990"]])
+        view.review()
+        for term in ("", "00123"):  # También cuando el filtro no oculta ninguna.
+            view.var_filter.set(term)
+            view.fill_review()
+            with mock.patch.object(price_changes, "ask_choice") as ask:
+                self.assertEqual(self.export(view)["Precio1"].tolist(), ["1990"])
+            ask.assert_not_called()
 
     def test_aplicar_rangos_a_la_seleccion_y_a_todas(self):
         view = self.paste_view([["00123", "1", "2", "100", "3", "4", "90"], ["99999", "1", "2", "100", "3", "4", "90"]])

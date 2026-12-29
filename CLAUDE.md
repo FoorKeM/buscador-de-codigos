@@ -34,7 +34,7 @@ UI: `tkinter`/`ttk`. Data: `pandas`, `numpy`, `openpyxl`. Automation: `playwrigh
 | `buscador/prices.py`, `pasted.py` | Price/range validation; parsing of what is pasted from Excel |
 | `buscador/defontana.py` | Playwright automation: login, navigation, downloads |
 | `buscador/games.py` | Mini-games opened from «Aburrido» |
-| `buscador/ui/theme.py`, `widgets.py` | Styles; shared dialogs, progress, cell editor, `run_in_background`, `WizardView` |
+| `buscador/ui/theme.py`, `widgets.py` | Styles; shared dialogs (`ask_choice` for questions with own buttons), progress, cell editor, `run_in_background`, `WizardView` |
 | `buscador/ui/app.py` | `RootApp`: shared state, view switching, search loading, source updates |
 | `buscador/ui/home.py`, `search_view.py`, `price_changes.py`, `article_creation.py`, `credentials.py` | One file per screen |
 
@@ -81,7 +81,7 @@ RootApp (tk.Tk)
   - range 1 is always required; quantities are > 0 and ≤ 1000 (`0,001` allowed);
   - Ctrl+V pastes from the cursor row and keeps empty rows; Enter moves down; Ctrl+A selects the column;
   - multi-column clipboard content is rejected. There is deliberately no whole-table paste.
-- **3:** editable preview (`rows` is the source of truth, the table only shows it), then export of the Tivendo Excel with exactly 7 columns: `COLUMNAS_TIVENDO`.
+- **3:** editable preview (`rows` is the source of truth, the table only shows it), then export of the Tivendo Excel with exactly 7 columns: `COLUMNAS_TIVENDO`. If the filter hides rows, `export` asks whether to save all or only the visible ones.
 
 ### ArticleCreationView
 - **1:** article list, initial code (A + 6 digits) and optional category.
